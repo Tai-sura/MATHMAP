@@ -1,0 +1,78 @@
+/**
+ * Editable HKEAA Past Paper mapping slots keyed by station.
+ * Leave `verifiedRefs` empty or pending until verified against official HKEAA papers.
+ */
+export const PAST_PAPER_SLOTS = [
+  {
+    id: 'prologue',
+    paperTags: ['P1A 中間步', 'P2A/P2B'],
+    typesZh: '代入消元求交點；平行（無解）vs 重合（無限多解）斜率＋截距判別；NF 延伸：Linear Programming 可行域頂點',
+    typesEn: 'Elimination/substitution intersections; parallel vs coincident slope & intercept test; NF ext: LP feasible vertices',
+    linksZh: '直線 (s1)、二次頂點 (s2)、四心 (s7)',
+    linksEn: 'Straight Line (s1), Vertex (s2), Centres (s7)',
+    verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
+  },
+  {
+    id: 's1',
+    paperTags: ['P1A', 'P2A'],
+    typesZh: '兩點求直線方程；求垂直線 (m₁m₂=−1)；一般式 Ax+By+C=0 斜率與截距符號判斷',
+    typesEn: 'Two-point form; perpendicular line (m₁m₂=−1); reading slope & intercept signs from Ax+By+C=0',
+    linksZh: '聯立 (prologue)、軌跡 (s5)、四心 (s7)、對數 (s4)',
+    linksEn: 'Simultaneous, Locus (s5), Centres (s7), Log (s4)',
+    verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
+  },
+  {
+    id: 's2',
+    paperTags: ['P1A/P1B', 'P2A'],
+    typesZh: '配方法求頂點 (h,k) 與極值；判別式 Δ 判定直線相交點數；最大面積應用題',
+    typesEn: 'Completing square for vertex (h,k) & extrema; discriminant Δ for line intersections; optimization',
+    linksZh: '圖像變換 (s3)、圓方程 (s6)、聯立 (prologue)',
+    linksEn: 'Transformations (s3), Circle (s6), Simultaneous',
+    verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
+  },
+  {
+    id: 's3',
+    paperTags: ['P1B (NF)', 'P2B (NF)'],
+    typesZh: '由新圖像反推方程（或相反）；f(x+h) 左右移陷阱；先縮後移 vs 先移後縮次序；f(-x) 反射',
+    typesEn: 'Identify f(x±h), f(bx), f(-x), -f(x); horizontal shift direction trap; order of scaling & translation',
+    linksZh: '二次頂點 (s2)、對數軸 (s4)',
+    linksEn: 'Vertex (s2), Log Linearization (s4)',
+    verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
+  },
+  {
+    id: 's4',
+    paperTags: ['P1B (NF)', 'P2B (NF)'],
+    typesZh: '直線化圖反求 k、n 或 a；辨別「log_b y 對 x」vs「log_b y 對 log_b x」；改底數 (log₂, log₄, log₈) 截距陷阱',
+    typesEn: 'Recover k, n, a from linear log plots; log y vs x (exp) vs log y vs log x (power); base change (log₂/log₄) trap',
+    linksZh: '直線 (s1)、圖像變換 (s3)',
+    linksEn: 'Straight Line (s1), Transformations (s3)',
+    verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
+  },
+  {
+    id: 's5',
+    paperTags: ['P1B (NF)', 'P2B (NF)'],
+    typesZh: '等距點⇒垂直平分線；PA⊥PB⇒直徑圓；兩相交線等距⇒一對垂直角平分線；結合圓方程題',
+    typesEn: 'PA=PB ⇒ perp. bisector; PA⊥PB ⇒ circle on diameter AB; equidistant from intersecting lines ⇒ 2 angle bisectors',
+    linksZh: '直線 (s1)、圓方程 (s6)、四心 (s7)',
+    linksEn: 'Straight Line (s1), Circle (s6), Centres (s7)',
+    verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
+  },
+  {
+    id: 's6',
+    paperTags: ['P1B (NF)', 'P2B (NF)'],
+    typesZh: '配方求圓心半徑（先除首項係數 k）；點在圓內/外；切線 ⊥ 半徑；直線代入圓判別式 Δ',
+    typesEn: 'Divide leading coeff first for centre/radius; tangent ⊥ radius; substitute line into circle for Δ',
+    linksZh: '直線 (s1)、軌跡 (s5)、聯立 (prologue)',
+    linksEn: 'Straight Line (s1), Locus (s5), Simultaneous',
+    verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
+  },
+  {
+    id: 's7',
+    paperTags: ['P1B (NF)', 'P2B (NF)'],
+    typesZh: '求四心坐標與外接圓方程；銳角／直角／鈍角四心位置（O/H 飛出形外 vs I/G 恆在形內）；重心座標平均',
+    typesEn: 'Coordinates of O, I, G, H & circumcircle; acute/right/obtuse locations (O/H exit obtuse Δ); centroid average',
+    linksZh: '直線 (s1)、軌跡 (s5)、圓方程 (s6)',
+    linksEn: 'Straight Line (s1), Locus (s5), Circle (s6)',
+    verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
+  },
+];

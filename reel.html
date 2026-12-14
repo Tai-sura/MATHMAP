@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=1080, height=1920, initial-scale=1" />
+  <title>HKDSE 數學知識地圖 38s IG Reel</title>
+  <style>
+    @font-face {
+      font-family: 'Noto Sans HK';
+      src: url('./assets/fonts/NotoSansHK-VF.ttf') format('truetype');
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Noto Serif HK';
+      src: url('./assets/fonts/NotoSerifHK-VF.ttf') format('truetype');
+      font-weight: 200 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #040914;
+      font-family: 'Noto Sans HK', sans-serif;
+    }
+    #stage-canvas {
+      display: block;
+      width: 1080px;
+      height: 1920px;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="stage-canvas" width="1080" height="1920"></canvas>
+  <script type="module" src="./src/reelMain.js"></script>
+</body>
+</html>
