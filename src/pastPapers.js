@@ -4,21 +4,21 @@
  */
 export const PAST_PAPER_SLOTS = [
   {
-    id: 'prologue',
-    paperTags: ['P1A 中間步', 'P2A/P2B'],
-    typesZh: '代入消元求交點；平行（無解）vs 重合（無限多解）斜率＋截距判別；NF 延伸：Linear Programming 可行域頂點',
-    typesEn: 'Elimination/substitution intersections; parallel vs coincident slope & intercept test; NF ext: LP feasible vertices',
-    linksZh: '直線 (s1)、二次頂點 (s2)、四心 (s7)',
-    linksEn: 'Straight Line (s1), Vertex (s2), Centres (s7)',
+    id: 's1',
+    paperTags: ['P1A', 'P2A'],
+    typesZh: '由單點→兩點求斜率與直線方程；1 線變 2 線：垂直線 (m₁m₂=−1)、平行線；一般式 Ax+By+C=0 判斷',
+    typesEn: 'Point + point slope & line equation; 1→2 lines: perpendicular (m₁m₂=−1), parallel; Ax+By+C=0 signs',
+    linksZh: '聯立 (2)、軌跡 (6)、四心 (8)、對數 (5)',
+    linksEn: 'Simultaneous (2), Locus (6), Centres (8), Log (5)',
     verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
   },
   {
-    id: 's1',
-    paperTags: ['P1A', 'P2A'],
-    typesZh: '兩點求直線方程；求垂直線 (m₁m₂=−1)；一般式 Ax+By+C=0 斜率與截距符號判斷',
-    typesEn: 'Two-point form; perpendicular line (m₁m₂=−1); reading slope & intercept signs from Ax+By+C=0',
-    linksZh: '聯立 (prologue)、軌跡 (s5)、四心 (s7)、對數 (s4)',
-    linksEn: 'Simultaneous, Locus (s5), Centres (s7), Log (s4)',
+    id: 'prologue',
+    paperTags: ['P1A 中間步', 'P2A/P2B'],
+    typesZh: '承接兩條直線：代入消元求交點；平行（無解）vs 重合（無限多解）；NF 延伸：LP 可行域頂點',
+    typesEn: 'From two lines: elimination intersections; parallel vs coincident test; NF ext: LP feasible vertices',
+    linksZh: '直線 (1)、二次頂點 (3)、四心 (8)',
+    linksEn: 'Straight Line (1), Vertex (3), Centres (8)',
     verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
   },
   {

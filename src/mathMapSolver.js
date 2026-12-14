@@ -57,37 +57,83 @@ export function solveStation(state) {
   }
 
   if (st === 's1') {
-    const m1 = state.l1m ?? 2;
-    const c1 = state.l1c ?? -1;
+    const stage = Math.round(state.lineStage ?? 0);
+    const p1 = [state.p1x ?? 0, state.p1y ?? -1];
+    const p2 = [state.p2x ?? 2, state.p2y ?? 3];
     const m2 = state.l2m ?? -0.5;
     const c2 = state.l2c ?? 2;
-    const prod = m1 * m2;
-    const isPerp = Math.abs(prod + 1) < 1e-4;
-    const isPara = Math.abs(m1 - m2) < 1e-4;
-    const dm = m1 - m2;
-    const hit = Math.abs(dm) > 1e-6 ? [(c2 - c1) / dm, m1 * ((c2 - c1) / dm) + c1] : null;
-    // Distance from origin (0,0) to Line 1: |c1| / sqrt(1 + m1^2)
-    const distOrigin = Math.abs(c1) / Math.hypot(1, m1);
+    const dx = p2[0] - p1[0];
+    const dy = p2[1] - p1[1];
+    const isVertical = Math.abs(dx) < 1e-4;
+
+    const m1 = isVertical ? null : dy / dx;
+    const c1 = isVertical ? null : p1[1] - m1 * p1[0];
+    const prod = isVertical ? null : m1 * m2;
+    const isPerp = isVertical ? Math.abs(m2) < 1e-4 : Math.abs(prod + 1) < 1e-3;
+    const isPara = isVertical ? false : Math.abs(m1 - m2) < 1e-3;
+    let hit = null;
+    if (isVertical) {
+      hit = [p1[0], m2 * p1[0] + c2];
+    } else if (Math.abs(m1 - m2) > 1e-4) {
+      const hx = (c2 - c1) / (m1 - m2);
+      hit = [hx, m1 * hx + c1];
+    }
+    const distOrigin = isVertical ? Math.abs(p1[0]) : Math.abs(c1) / Math.hypot(1, m1);
+
+    let eqZh = '';
+    let eqEn = '';
+    let subZh = '';
+    let subEn = '';
+    if (stage === 0) {
+      eqZh = `① 由 1 個點出發：A(${fmtSig(p1[0])}, ${fmtSig(p1[1])})`;
+      eqEn = `① Start with 1 Point: A(${fmtSig(p1[0])}, ${fmtSig(p1[1])})`;
+      subZh = '單一點有無數條可能直線 —— 按「② 點＋點變線」加入點 B 鎖定唯一斜率！';
+      subEn = '1 point allows ∞ lines — click "② Point + Point → Line" to lock a unique slope!';
+    } else if (stage === 1) {
+      eqZh = isVertical
+        ? `② 點＋點變垂直線：x = ${fmtSig(p1[0])}（斜率無定義）`
+        : `② 點＋點變線 L₁：y = ${fmtSig(m1)}x + (${fmtSig(c1)})  ｜  m₁ = (${fmtSig(dy)})/(${fmtSig(dx)})`;
+      eqEn = isVertical
+        ? `② 2 Points → Vertical Line: x = ${fmtSig(p1[0])} (slope undefined)`
+        : `② 2 Points → Line L₁: y = ${fmtSig(m1)}x + (${fmtSig(c1)})  |  m₁ = Δy/Δx`;
+      subZh = `由 A(${fmtSig(p1[0])},${fmtSig(p1[1])}) ＋ B(${fmtSig(p2[0])},${fmtSig(p2[1])}) 決定 L₁ —— 按「③ 1線變2線」連去站 2 聯立！`;
+      subEn = `Locked by A(${fmtSig(p1[0])},${fmtSig(p1[1])}) + B(${fmtSig(p2[0])},${fmtSig(p2[1])}) — expand to 2 lines next!`;
+    } else {
+      eqZh = isPerp
+        ? `③ 兩線垂直 90°！m₁·m₂ = ${prod === null ? '0×∞' : fmtSig(prod)}（一般式 −A/B）`
+        : isPara
+        ? `③ 兩線平行！m₁ = m₂ = ${fmtSig(m1)}`
+        : `③ 兩線連結：${isVertical ? `x=${fmtSig(p1[0])}` : `m₁=${fmtSig(m1)}, m₂=${fmtSig(m2)}`} ｜ 交點 ${hit ? `(${fmtSig(hit[0])}, ${fmtSig(hit[1])})` : '—'}`;
+      eqEn = isPerp
+        ? `③ 2 Lines Perpendicular (90°)! m₁·m₂ = −1`
+        : isPara
+        ? `③ 2 Lines Parallel! m₁ = m₂ = ${fmtSig(m1)}`
+        : `③ Two Lines Linked | Intersect ${hit ? `(${fmtSig(hit[0])}, ${fmtSig(hit[1])})` : '—'}`;
+      subZh = `L₁ 變 2 線 ⇒ 聯立兩式即可求交點（按下方「⇢ 帶此兩線入站 2 聯立」無縫銜接！）`;
+      subEn = `1→2 lines connects straight into Station 2 Simultaneous Equations!`;
+    }
 
     return {
       stationId: st,
+      stage,
+      p1,
+      p2,
+      dx,
+      dy,
+      isVertical,
+      m1,
+      c1,
+      m2,
+      c2,
       isPerp,
       isPara,
       prod,
       hit,
       distOrigin,
-      eqZh: isPerp
-        ? `✅ 互相垂直！m₁·m₂ = ${fmtSig(prod)}（一般式斜率 −A/B）`
-        : isPara
-        ? `平行線！m₁ = m₂ = ${fmtSig(m1)}`
-        : `m₁·m₂ = ${fmtSig(prod)} ｜ 交點 ${hit ? `(${fmtSig(hit[0])}, ${fmtSig(hit[1])})` : '—'}`,
-      eqEn: isPerp
-        ? `✅ Perpendicular! m₁·m₂ = −1`
-        : isPara
-        ? `Parallel lines: m₁ = m₂ = ${fmtSig(m1)}`
-        : `m₁·m₂ = ${fmtSig(prod)} | Intersect ${hit ? `(${fmtSig(hit[0])}, ${fmtSig(hit[1])})` : '—'}`,
-      subZh: `原點至 L₁ 垂距（奪星速技）= ${fmtSig(distOrigin)}`,
-      subEn: `Distance from origin to L₁ (bonus) = ${fmtSig(distOrigin)}`,
+      eqZh,
+      eqEn,
+      subZh,
+      subEn,
     };
   }
 

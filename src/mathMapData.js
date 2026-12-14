@@ -11,9 +11,9 @@ export const UI_TEXT = {
     assumptions: 'HKDSE Compulsory Part（不包矩陣/逆矩陣）· 數值依考評局標準取 3 位有效數字 (3 sig. fig.) · 實時 3D HDR 光學渲染',
     lenses: {
       all: '🌌 全部星圖',
-      coord: '🟡 換座標 (2→3→4)',
-      cond: '🟢 條件→方程 (5→6→7)',
-      graph: '🔵 圖↔數 (1→2→4)',
+      coord: '🟡 換座標 (3→4→5)',
+      cond: '🟢 條件→方程 (6→7→8)',
+      graph: '🔵 圖↔數 (1→2→3→5)',
     },
     views: {
       cosmos: '🌌 全覽星圖',
@@ -92,9 +92,9 @@ export const UI_TEXT = {
     assumptions: 'HKDSE Compulsory Part only (no matrices) · Values rounded to 3 sig. fig. per HKEAA · Real-time 3D HDR rendering',
     lenses: {
       all: '🌌 Full Map',
-      coord: '🟡 Re-Coord (2→3→4)',
-      cond: '🟢 Cond→Eq (5→6→7)',
-      graph: '🔵 Graph↔Num (1→2→4)',
+      coord: '🟡 Re-Coord (3→4→5)',
+      cond: '🟢 Cond→Eq (6→7→8)',
+      graph: '🔵 Graph↔Num (1→2→3→5)',
     },
     views: {
       cosmos: '🌌 Full Cosmos',
@@ -166,9 +166,9 @@ export const UI_TEXT = {
 
 export const STATIONS = [
   {
-    id: 'prologue',
-    num: '序幕',
-    form: 'F.2 · F',
+    id: 's1',
+    num: '第 1 站',
+    form: 'F.4 · F',
     nf: false,
     thread: 'graph',
     col: '#38bdf8',
@@ -177,14 +177,51 @@ export const STATIONS = [
     labelDir: 'bottom',
     pos: [-5.35, -0.35, -0.45],
     zh: {
+      title: '直線方程',
+      oneLiner: '由 1 個點出發 → 點＋點鎖定斜率變直線 → 再由 1 條線延伸至 2 條線連結（平行／垂直／交點）。',
+      core: '點斜式 y−y₁=m(x−x₁)；垂直 m₁m₂=−1；一般式 Ax+By+C=0 斜率 −A/B。（點到直線距離為奪星速技）',
+      trap: '垂直條件係 m₁m₂ = −1（唔係 m₂ = −m₁！）；垂直線 x = k 斜率無定義。',
+    },
+    en: {
+      title: 'Straight Lines',
+      oneLiner: 'Start from 1 point → 2 points lock slope into 1 line → expand to 2 lines (parallel/perp/intersection).',
+      core: 'Point-slope y−y₁=m(x−x₁); perp. m₁m₂=−1; Ax+By+C=0 gives m=−A/B. (Point-to-line distance is a bonus shortcut)',
+      trap: 'Perpendicular is m₁m₂ = −1 (NOT m₂ = −m₁!). Vertical lines x = k have undefined slope.',
+    },
+    sliders: [
+      { key: 'p1x', min: -3, max: 3, step: 0.5, zh: '點 A 橫坐標 x₁', en: 'Point A x₁' },
+      { key: 'p1y', min: -3, max: 3, step: 0.5, zh: '點 A 縱坐標 y₁', en: 'Point A y₁' },
+      { key: 'p2x', min: -3, max: 4, step: 0.5, zh: '點 B 橫坐標 x₂', en: 'Point B x₂' },
+      { key: 'p2y', min: -3, max: 5, step: 0.5, zh: '點 B 縱坐標 y₂', en: 'Point B y₂' },
+      { key: 'l2m', min: -3, max: 3, step: 0.25, zh: '線 2 斜率 m₂', en: 'Line 2 Slope m₂' },
+    ],
+    snaps: [
+      { id: 's1_stage0', zh: '① 由 1 個點出發', en: '① Start: 1 Point' },
+      { id: 's1_stage1', zh: '② 點＋點 變直線', en: '② Point + Point → Line' },
+      { id: 's1_stage2_perp', zh: '③ 1線變2線 (垂直 m₁m₂=−1)', en: '③ 1→2 Lines (Perp m₁m₂=−1)' },
+      { id: 's1_stage2_para', zh: '④ 1線變2線 (平行 m₁=m₂)', en: '④ 1→2 Lines (Parallel)' },
+    ],
+  },
+  {
+    id: 'prologue',
+    num: '第 2 站',
+    form: 'F.2 · F',
+    nf: false,
+    thread: 'graph',
+    col: '#38bdf8',
+    starName: { zh: '開陽 · Mizar', en: 'Mizar' },
+    mag: 2,
+    labelDir: 'top',
+    pos: [-3.55, 0.55, -0.20],
+    zh: {
       title: '聯立方程',
-      oneLiner: '兩條直線的交點，就係聯立方程嘅解。',
+      oneLiner: '承接第 1 站兩條直線：兩條線嘅交點，就係聯立方程嘅解。',
       core: '代入/加減消元；平行 (m₁=m₂ 且 c₁≠c₂) 無解 vs 重合 (c₁=c₂) 無限多解。',
       trap: 'MC 唔好淨係比較斜率 m！必須同時檢查 y-截距先分得出「平行」定「重合」。',
     },
     en: {
       title: 'Simultaneous Eqs',
-      oneLiner: 'The intersection of two lines IS the simultaneous solution.',
+      oneLiner: 'Continuing from Station 1: the intersection of two lines IS the simultaneous solution.',
       core: 'Elimination/substitution: parallel (m₁=m₂, c₁≠c₂) ⇒ 0 solutions; coincident (c₁=c₂) ⇒ ∞ solutions.',
       trap: 'Never compare slopes alone in MC! Always check y-intercepts (or C ratio) to separate parallel vs coincident.',
     },
@@ -202,42 +239,8 @@ export const STATIONS = [
     ],
   },
   {
-    id: 's1',
-    num: '第 1 站',
-    form: 'F.4 · F',
-    nf: false,
-    thread: 'graph',
-    col: '#38bdf8',
-    starName: { zh: '開陽 · Mizar', en: 'Mizar' },
-    mag: 2,
-    labelDir: 'top',
-    pos: [-3.55, 0.55, -0.20],
-    zh: {
-      title: '直線方程',
-      oneLiner: '一條線嘅身份證＝斜率加一點；向右行 1 格升幾多。',
-      core: '點斜式 y−y₁=m(x−x₁)；垂直 m₁m₂=−1；一般式 Ax+By+C=0 斜率 −A/B。（點到直線距離為奪星速技，亦可用垂線交點推導）',
-      trap: '垂直條件係 m₁m₂ = −1（唔係 m₂ = −m₁！）；垂直線 x = k 斜率無定義。',
-    },
-    en: {
-      title: 'Straight Lines',
-      oneLiner: 'A line’s ID is 1 point + slope (rise per +1 run).',
-      core: 'Point-slope y−y₁=m(x−x₁); perp. m₁m₂=−1; Ax+By+C=0 gives m=−A/B. (Point-to-line formula is a bonus shortcut)',
-      trap: 'Perpendicular is m₁m₂ = −1 (NOT m₂ = −m₁!). Vertical lines x = k have undefined slope.',
-    },
-    sliders: [
-      { key: 'l1m', min: -3, max: 3, step: 0.25, zh: '直線 1 斜率 m₁', en: 'Line 1 Slope m₁' },
-      { key: 'l1c', min: -4, max: 4, step: 0.5, zh: '直線 1 截距 c₁', en: 'Line 1 Intercept c₁' },
-      { key: 'l2m', min: -3, max: 3, step: 0.25, zh: '直線 2 斜率 m₂', en: 'Line 2 Slope m₂' },
-      { key: 'l2c', min: -4, max: 4, step: 0.5, zh: '直線 2 截距 c₂', en: 'Line 2 Intercept c₂' },
-    ],
-    snaps: [
-      { id: 's1_perp', zh: '✨ 一鍵垂直 m₁m₂=−1', en: '✨ Snap Perp m₁m₂=−1' },
-      { id: 's1_para', zh: '一鍵平行 m₁=m₂', en: 'Snap Parallel' },
-    ],
-  },
-  {
     id: 's2',
-    num: '第 2 站',
+    num: '第 3 站',
     form: 'F.4 · F',
     nf: false,
     thread: 'coord',
@@ -271,7 +274,7 @@ export const STATIONS = [
   },
   {
     id: 's3',
-    num: '第 3 站',
+    num: '第 4 站',
     form: 'F.4/5 · NF',
     nf: true,
     thread: 'coord',
@@ -306,7 +309,7 @@ export const STATIONS = [
   },
   {
     id: 's4',
-    num: '第 4 站',
+    num: '第 5 站',
     form: 'F.4/5 · NF',
     nf: true,
     thread: 'coord',
@@ -341,7 +344,7 @@ export const STATIONS = [
   },
   {
     id: 's5',
-    num: '第 5 站',
+    num: '第 6 站',
     form: 'F.5 · NF',
     nf: true,
     thread: 'cond',
@@ -374,7 +377,7 @@ export const STATIONS = [
   },
   {
     id: 's6',
-    num: '第 6 站',
+    num: '第 7 站',
     form: 'F.5 · NF',
     nf: true,
     thread: 'cond',
@@ -407,7 +410,7 @@ export const STATIONS = [
   },
   {
     id: 's7',
-    num: '終幕 · 7',
+    num: '終幕 · 8',
     form: 'F.5 · NF',
     nf: true,
     thread: 'cond',
@@ -621,25 +624,9 @@ export const GLOSSARY = [
 
 export const QUIZ_BANK = [
   {
-    id: 'q1',
-    stationId: 'prologue',
-    setup: { viewMode: 'station', stationId: 'prologue', simM1: 2, simC1: 1, simM2: 2, simC2: -3 },
-    zh: {
-      q: '序幕：若兩條直線一般式為 ax + 3y = 6 及 4x + 6y = 12 擁有無限多個交點（重合），則 a 等於幾多？',
-      opts: ['a = 1', 'a = 2', 'a = 6', '任何實數'],
-      explain: '唔單止斜率要相等，常數比亦必須相同！6/12 = 1/2 ⇒ a/4 = 3/6 = 1/2 ⇒ a = 2（若常數唔同就變成平行無解）。',
-    },
-    en: {
-      q: 'Prologue: If ax + 3y = 6 and 4x + 6y = 12 have infinitely many solutions (coincident), find a:',
-      opts: ['a = 1', 'a = 2', 'a = 6', 'Any real number'],
-      explain: 'Both slopes AND intercepts must match: a/4 = 3/6 = 6/12 = 1/2 ⇒ a = 2.',
-    },
-    ans: 1,
-  },
-  {
     id: 'q2',
     stationId: 's1',
-    setup: { viewMode: 'station', stationId: 's1', l1m: 2, l1c: 0, l2m: -0.5, l2c: 2 },
+    setup: { viewMode: 'station', stationId: 's1', lineStage: 2, lineProg: 1, p1x: 0, p1y: 0, p2x: 1, p2y: 2, l2m: -0.5, l2c: 2 },
     zh: {
       q: '第 1 站：已知直線 L₁：2x − y + 3 = 0，邊一條直線與 L₁ 互相垂直？',
       opts: ['2x + y − 1 = 0', 'x + 2y − 4 = 0', 'x − 2y + 4 = 0', '4x − 2y + 5 = 0'],
@@ -653,16 +640,32 @@ export const QUIZ_BANK = [
     ans: 1,
   },
   {
+    id: 'q1',
+    stationId: 'prologue',
+    setup: { viewMode: 'station', stationId: 'prologue', simM1: 2, simC1: 1, simM2: 2, simC2: -3 },
+    zh: {
+      q: '第 2 站：若兩條直線一般式為 ax + 3y = 6 及 4x + 6y = 12 擁有無限多個交點（重合），則 a 等於幾多？',
+      opts: ['a = 1', 'a = 2', 'a = 6', '任何實數'],
+      explain: '唔單止斜率要相等，常數比亦必須相同！6/12 = 1/2 ⇒ a/4 = 3/6 = 1/2 ⇒ a = 2（若常數唔同就變成平行無解）。',
+    },
+    en: {
+      q: 'Station 2: If ax + 3y = 6 and 4x + 6y = 12 have infinitely many solutions (coincident), find a:',
+      opts: ['a = 1', 'a = 2', 'a = 6', 'Any real number'],
+      explain: 'Both slopes AND intercepts must match: a/4 = 3/6 = 6/12 = 1/2 ⇒ a = 2.',
+    },
+    ans: 1,
+  },
+  {
     id: 'q3',
     stationId: 's2',
     setup: { viewMode: 'station', stationId: 's2', qa: 1, qh: -3, qk: -5 },
     zh: {
-      q: '第 2 站：拋物線 y = −2(x + 3)² + 7 的頂點坐標及開口方向分別為？',
+      q: '第 3 站：拋物線 y = −2(x + 3)² + 7 的頂點坐標及開口方向分別為？',
       opts: ['(3, 7)，開口向上', '(−3, 7)，開口向下', '(−3, −7)，開口向下', '(3, −7)，開口向上'],
       explain: 'y = a(x − h)² + k 對照得 a = −2 < 0（開口向下）、h = −3、k = 7 ⇒ 頂點為 (−3, 7)。',
     },
     en: {
-      q: 'Station 2: Find the vertex and opening direction of y = −2(x + 3)² + 7:',
+      q: 'Station 3: Find the vertex and opening direction of y = −2(x + 3)² + 7:',
       opts: ['(3, 7), upwards', '(−3, 7), downwards', '(−3, −7), downwards', '(3, −7), upwards'],
       explain: 'Matching a(x−h)²+k gives a = −2 < 0 (opens downwards) and vertex (h, k) = (−3, 7).',
     },
@@ -673,12 +676,12 @@ export const QUIZ_BANK = [
     stationId: 's3',
     setup: { viewMode: 'station', stationId: 's3', trH: 2, trB: 1, trA: 1, trK: 0 },
     zh: {
-      q: '第 3 站 (NF)：點樣由 y = f(x) 變換得到 y = f(2x − 6)？',
+      q: '第 4 站 (NF)：點樣由 y = f(x) 變換得到 y = f(2x − 6)？',
       opts: ['水平放大 2 倍再左移 6', '水平縮為一半再右移 6', '水平縮為一半再右移 3', '沿 y 軸反射再右移 3'],
       explain: '一定要先抽公因數：f(2x − 6) = f(2(x − 3)) ⇒ 水平縮為 1/2，再向右平移 3 單位！',
     },
     en: {
-      q: 'Station 3 (NF): How is y = f(2x − 6) obtained from y = f(x)?',
+      q: 'Station 4 (NF): How is y = f(2x − 6) obtained from y = f(x)?',
       opts: ['Stretch horizontally 2× then shift left 6', 'Shrink to 1/2 horizontally then right 6', 'Shrink to 1/2 horizontally then right 3', 'Reflect in y-axis then right 3'],
       explain: 'Factor out 2 first: f(2x − 6) = f(2(x − 3)) ⇒ horizontal shrink by 1/2, then shift RIGHT 3 units!',
     },
@@ -689,12 +692,12 @@ export const QUIZ_BANK = [
     stationId: 's4',
     setup: { viewMode: 'station', stationId: 's4', logMorph: 1, logN: 2, logK: 4, logBase: 2 },
     zh: {
-      q: '第 4 站 (NF)：若 log₂ y 對 log₂ x 的直線圖斜率為 3、且縱截距為 2，則 y 與 x 的關係式為？',
+      q: '第 5 站 (NF)：若 log₂ y 對 log₂ x 的直線圖斜率為 3、且縱截距為 2，則 y 與 x 的關係式為？',
       opts: ['y = 2x³', 'y = 100x³', 'y = 4x³', 'y = 3x²'],
       explain: '切忌誤用 10²=100！因為底數係 2，log₂ y = 3 log₂ x + 2 ⇒ k = 2² = 4 ⇒ y = 4x³。',
     },
     en: {
-      q: 'Station 4 (NF): A linear graph of log₂ y vs log₂ x has slope 3 and vertical intercept 2. Express y in terms of x:',
+      q: 'Station 5 (NF): A linear graph of log₂ y vs log₂ x has slope 3 and vertical intercept 2. Express y in terms of x:',
       opts: ['y = 2x³', 'y = 100x³', 'y = 4x³', 'y = 3x²'],
       explain: 'Watch the base 2! Intercept 2 gives log₂ k = 2 ⇒ k = 2² = 4 (not 10²!), so y = 4x³.',
     },
@@ -705,12 +708,12 @@ export const QUIZ_BANK = [
     stationId: 's5',
     setup: { viewMode: 'station', stationId: 's5', locMode: 2, trailU: 1 },
     zh: {
-      q: '第 5 站 (NF)：某動點 P 與兩條「相交直線」L₁ 及 L₂ 保持相等距離，P 的軌跡為何？',
+      q: '第 6 站 (NF)：某動點 P 與兩條「相交直線」L₁ 及 L₂ 保持相等距離，P 的軌跡為何？',
       opts: ['一條垂直平分線', '一對互相垂直的角平分線', '一個圓形', '兩條平行線'],
       explain: '兩條相交線構成兩對對頂角，滿足與 L₁、L₂ 等距嘅點會形成「一對互相垂直的角平分線（兩條直線）」！',
     },
     en: {
-      q: 'Station 5 (NF): Point P moves equidistant from two intersecting lines L₁ and L₂. Its locus is:',
+      q: 'Station 6 (NF): Point P moves equidistant from two intersecting lines L₁ and L₂. Its locus is:',
       opts: ['One perpendicular bisector', 'A pair of perpendicular angle bisectors', 'A circle', 'Two parallel lines'],
       explain: 'Intersecting lines create two pairs of vertically opposite angles ⇒ TWO perpendicular angle bisectors.',
     },
@@ -721,12 +724,12 @@ export const QUIZ_BANK = [
     stationId: 's6',
     setup: { viewMode: 'station', stationId: 's6', cirR: 5, cirC: 1 },
     zh: {
-      q: '第 6 站 (NF)：求圓 2x² + 2y² − 8x + 12y − 10 = 0 的圓心坐標。',
+      q: '第 7 站 (NF)：求圓 2x² + 2y² − 8x + 12y − 10 = 0 的圓心坐標。',
       opts: ['(4, −6)', '(2, −3)', '(−2, 3)', '(−4, 6)'],
       explain: '必須先全式除以 2：x² + y² − 4x + 6y − 5 = 0 ⇒ 圓心 (−(−4)/2, −6/2) = (2, −3)！',
     },
     en: {
-      q: 'Station 6 (NF): Find the centre of circle 2x² + 2y² − 8x + 12y − 10 = 0:',
+      q: 'Station 7 (NF): Find the centre of circle 2x² + 2y² − 8x + 12y − 10 = 0:',
       opts: ['(4, −6)', '(2, −3)', '(−2, 3)', '(−4, 6)'],
       explain: 'Divide by 2 first: x² + y² − 4x + 6y − 5 = 0 ⇒ Centre = (2, −3).',
     },
@@ -737,12 +740,12 @@ export const QUIZ_BANK = [
     stationId: 's7',
     setup: { viewMode: 'centres', stationId: 's7', triCx: -2.6, triCy: 5.8 },
     zh: {
-      q: '第 7 站 (NF)：在一個鈍角三角形中，邊幾顆「心」必定落於三角形外部？',
+      q: '第 8 站 (NF)：在一個鈍角三角形中，邊幾顆「心」必定落於三角形外部？',
       opts: ['外心與內心', '外心與垂心', '重心與垂心', '四心全在形內'],
       explain: '在鈍角三角形中，只有外心 O 與垂心 H 會飛出三角形之外；內心 I 與重心 G 永遠留在三角形內部！',
     },
     en: {
-      q: 'Station 7 (NF): Which centres ALWAYS lie outside an obtuse-angled triangle?',
+      q: 'Station 8 (NF): Which centres ALWAYS lie outside an obtuse-angled triangle?',
       opts: ['Circumcentre & Incentre', 'Circumcentre & Orthocentre', 'Centroid & Orthocentre', 'All four lie inside'],
       explain: 'Circumcentre O and Orthocentre H lie outside every obtuse triangle, while Incentre I and Centroid G always remain inside.',
     },

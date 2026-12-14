@@ -412,10 +412,10 @@ export class InteractiveMathMap3D {
         this.stationAnchors.push({ id: s.id, pos: s.pos, lit: isOn, labelDir: s.labelDir || 'bottom' });
       });
 
-      // Layer 1: Canonical Big Dipper skeleton (with closed ladle bowl)
+      // Layer 1: Canonical Big Dipper skeleton (1 直線 -> 2 聯立 -> 3..8)
       const SKELETON = [
-        ['prologue', 's1'],
-        ['s1', 's2'],
+        ['s1', 'prologue'],
+        ['prologue', 's2'],
         ['s2', 's3'],
         ['s3', 's4'],
         ['s4', 's5'],
@@ -445,8 +445,8 @@ export class InteractiveMathMap3D {
         { from: 's3', to: 's4', thread: 'coord', mid: [0.42, -1.55, 0.44], mat: this.mats.goldCore },
         { from: 's5', to: 's6', thread: 'cond', mid: [3.48, -1.16, 0.18], mat: this.mats.greenCore },
         { from: 's6', to: 's7', thread: 'cond', mid: [4.22, 1.42, -0.14], mat: this.mats.greenCore },
-        { from: 'prologue', to: 's1', thread: 'graph', mid: [-4.45, 0.20, -0.30], mat: this.mats.blueAxis },
-        { from: 's1', to: 's2', thread: 'graph', mid: [-2.60, 0.48, -0.02], mat: this.mats.blueAxis },
+        { from: 's1', to: 'prologue', thread: 'graph', mid: [-4.45, 0.20, -0.30], mat: this.mats.blueAxis },
+        { from: 'prologue', to: 's2', thread: 'graph', mid: [-2.60, 0.48, -0.02], mat: this.mats.blueAxis },
         { from: 's2', to: 's4', thread: 'graph', mid: [-0.95, -1.45, 0.32], mat: this.mats.blueAxis },
       ];
       BRIDGES.forEach((b) => {
@@ -458,10 +458,10 @@ export class InteractiveMathMap3D {
         this.dynGroup.add(new THREE.Mesh(geo, lit ? b.mat : this.mats.dimWire));
       });
 
-      // Layer 3: Outer Celestial Story-Arc (prologue <-> Polaris s7)
-      const echoLit = examHighlight ? examHighlight.includes('prologue') && examHighlight.includes('s7') : lens === 'all';
+      // Layer 3: Outer Celestial Story-Arc (Station 1 直線 <-> Polaris s7)
+      const echoLit = examHighlight ? examHighlight.includes('s1') && examHighlight.includes('s7') : lens === 'all';
       const echoCurve = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(...byId.prologue.pos),
+        new THREE.Vector3(...byId.s1.pos),
         new THREE.Vector3(-0.45, 4.65, -1.15),
         new THREE.Vector3(...byId.s7.pos)
       );
@@ -476,7 +476,7 @@ export class InteractiveMathMap3D {
 
       if (lens === 'all' && !examHighlight) {
         const isEn = state.lang === 'en';
-        this._lbl(isEn ? 'Story Arc: 2 Lines → Polaris 4 Centres' : '首尾呼應：兩線一點 ⇢ 歸於北極四心', [1.45, 3.85, -0.8], '#93c5fd');
+        this._lbl(isEn ? 'Story Arc: 1 Point → Polaris 4 Centres' : '首尾呼應：由一點出發 ⇢ 歸於北極四心', [1.45, 3.85, -0.8], '#93c5fd');
         this._lbl(isEn ? 'Pointer Stars → Polaris' : '指極星 → 北極星', [4.75, 1.15, -0.1], '#6ee7b7');
       }
       return;
@@ -534,22 +534,92 @@ export class InteractiveMathMap3D {
       }
     } else if (st === 's1') {
       this._addAxes({ xMin: -5.5, xMax: 5.5, yMin: -4.0, yMax: 5.8 });
-      const m1 = state.l1m ?? 2;
-      const c1 = state.l1c ?? -1;
-      const m2 = state.l2m ?? -0.5;
-      const c2 = state.l2c ?? 2;
-      this._addPolyline([[-4.5, m1 * -4.5 + c1, 0.04], [4.5, m1 * 4.5 + c1, 0.04]], 0.044, this.mats.goldCore);
-      this._addPolyline([[-4.5, m2 * -4.5 + c2, 0.04], [4.5, m2 * 4.5 + c2, 0.04]], 0.044, this.mats.blueAxis);
-      if (solved.hit) {
-        const [hx, hy] = solved.hit;
-        this._addDot([hx, hy, 0.08], 0.13, solved.isPerp ? this.mats.greenCore : this.mats.goldCore);
-        if (solved.isPerp) this._lbl('90° (m₁m₂ = −1)', [hx, hy + 0.6], '#6ee7b7');
-        this._pin('s1_perp', 'true', [hx, hy, 0.12]);
+      const isEn = state.lang === 'en';
+      const { stage, p1, p2, dx, dy, isVertical, m1, c1, m2, c2, hit, isPerp, isPara } = solved;
+      const prog = stage === Math.round(state.lineStage ?? 0) ? clamp01(state.lineProg ?? 1.0) : 1.0;
+
+      // Always draw Point A (starting single point)
+      const A = [p1[0], p1[1], 0.08];
+      this._addDot(A, 0.16, this.mats.goldCore);
+      this._addStar(A, 1.5);
+      this._lbl(`A(${fmtSig(p1[0])}, ${fmtSig(p1[1])})`, [p1[0] - 0.55, p1[1] - 0.55, 0.12], '#ffe59e');
+
+      if (stage === 0) {
+        this._addCircle(p1[0], p1[1], 0.45, 0.018, this.mats.goldSoft, 0.07);
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI;
+          const len = 2.6 + prog * 1.4;
+          const dxr = Math.cos(ang) * len;
+          const dyr = Math.sin(ang) * len;
+          this._addSeg([p1[0] - dxr, p1[1] - dyr, 0.02], [p1[0] + dxr, p1[1] + dyr, 0.02], 0.012, this.mats.dimWire);
+        }
+        this._lbl(isEn ? '① Start: 1 Point (need 2nd point!)' : '① 由 1 個點出發（需第 2 點鎖定方向）', [p1[0] + 1.4, p1[1] + 1.15, 0.12], '#fde68a');
       }
-      if (showTrap && !solved.isPerp) {
-        const wrongM = -m1;
-        this._addPolyline([[-4.0, wrongM * -4.0 + c2, 0.05], [4.0, wrongM * 4.0 + c2, 0.05]], 0.036, this.mats.redCore);
-        this._lbl('誤取 −m₁ (唔垂直!) ✕', [-2.0, wrongM * -2.0 + c2 + 0.4], '#fda4af');
+
+      if (stage >= 1) {
+        const B = [p2[0], p2[1], 0.08];
+        this._addDot(B, 0.15, this.mats.greenCore);
+        this._addStar(B, 1.25);
+        this._lbl(`B(${fmtSig(p2[0])}, ${fmtSig(p2[1])})`, [p2[0] + 0.65, p2[1] + 0.45, 0.12], '#6ee7b7');
+
+        if (!isVertical && Math.abs(dy) > 0.05 && Math.abs(dx) > 0.05) {
+          const C = [p2[0], p1[1], 0.04];
+          this._addSeg([p1[0], p1[1], 0.04], C, 0.020, this.mats.greenCore);
+          this._addSeg(C, [p2[0], p2[1], 0.04], 0.020, this.mats.greenCore);
+          this._lbl(`Δx=${fmtSig(dx)}, Δy=${fmtSig(dy)} ⇒ m₁=${fmtSig(m1)}`, [p2[0] + 0.85, p1[1] - 0.35, 0.10], '#6ee7b7');
+        }
+
+        const ext = stage === 1 ? lerp(0.05, 1.0, prog) : 1.0;
+        if (isVertical) {
+          const yLo = lerp(Math.min(p1[1], p2[1]), -3.8, ext);
+          const yHi = lerp(Math.max(p1[1], p2[1]), 5.4, ext);
+          this._addPolyline([[p1[0], yLo, 0.05], [p1[0], yHi, 0.05]], 0.046, this.mats.goldCore);
+          this._lbl(isEn ? `Vertical x=${fmtSig(p1[0])} (undef m)` : `垂直線 x=${fmtSig(p1[0])} (斜率無定義)`, [p1[0], 4.2, 0.12], '#fde68a');
+        } else {
+          const xLo = lerp(Math.min(p1[0], p2[0]), -4.8, ext);
+          const xHi = lerp(Math.max(p1[0], p2[0]), 4.8, ext);
+          this._addPolyline([[xLo, m1 * xLo + c1, 0.05], [xHi, m1 * xHi + c1, 0.05]], 0.046, this.mats.goldCore);
+        }
+
+        if (stage === 1) {
+          this._lbl(isEn ? '② Point A + Point B ⇒ Unique Line L₁' : '② 點 A ＋ 點 B ⇒ 鎖定唯一斜率與直線 L₁', [-0.6, 4.4, 0.12], '#ffe59e');
+        }
+      }
+
+      if (stage >= 2) {
+        const ext2 = lerp(0.08, 1.0, prog);
+        const x2Lo = -4.6 * ext2;
+        const x2Hi = 4.6 * ext2;
+        this._addPolyline([[x2Lo, m2 * x2Lo + c2, 0.05], [x2Hi, m2 * x2Hi + c2, 0.05]], 0.046, this.mats.blueAxis);
+
+        if (hit && Math.abs(hit[0]) <= 5.5 && Math.abs(hit[1]) <= 6.2) {
+          const [hx, hy] = hit;
+          this._addDot([hx, hy, 0.09], 0.14, isPerp ? this.mats.greenCore : this.mats.whiteCore);
+          this._addStar([hx, hy, 0.12], 1.3);
+          this._pin('s1_perp', 'true', [hx, hy, 0.12]);
+
+          if (isPerp) {
+            const len1 = isVertical ? 1 : Math.hypot(1, m1);
+            const u1 = isVertical ? [0, 1] : [1 / len1, m1 / len1];
+            const len2 = Math.hypot(1, m2);
+            const u2 = [1 / len2, m2 / len2];
+            const sz = 0.36;
+            const cnr = [hx + (u1[0] + u2[0]) * sz, hy + (u1[1] + u2[1]) * sz, 0.06];
+            this._addSeg([hx + u1[0] * sz, hy + u1[1] * sz, 0.06], cnr, 0.020, this.mats.greenCore);
+            this._addSeg([hx + u2[0] * sz, hy + u2[1] * sz, 0.06], cnr, 0.020, this.mats.greenCore);
+            this._lbl(isEn ? '③ 90° (m₁m₂=−1) ⇢ Stn 2 Intersection' : '③ 兩線垂直 90° (m₁m₂=−1) ⇢ 交點接站 2 聯立', [hx + 0.1, hy + 0.85, 0.12], '#6ee7b7');
+          } else {
+            this._lbl(isEn ? '③ 2 Lines Intersect ⇢ Solve in Stn 2' : '③ 兩線相交 ⇢ 接站 2 聯立求交點', [hx, hy + 0.65, 0.12], '#93c5fd');
+          }
+        } else if (isPara) {
+          this._lbl(isEn ? '③ Parallel (m₁=m₂) ⇢ No Sol in Stn 2' : '③ 兩線平行 (m₁=m₂) ⇢ 接站 2 無解', [0, 3.8, 0.12], '#7dd3fc');
+        }
+
+        if (showTrap && !isPerp && !isVertical) {
+          const wrongM = -m1;
+          this._addPolyline([[-4.0, wrongM * -4.0 + c2, 0.05], [4.0, wrongM * 4.0 + c2, 0.05]], 0.036, this.mats.redCore);
+          this._lbl('誤取 −m₁ (唔垂直!) ✕', [-2.0, wrongM * -2.0 + c2 + 0.4], '#fda4af');
+        }
       }
     } else if (st === 's2') {
       this._addAxes({ xMin: -5.0, xMax: 5.5, yMin: -4.5, yMax: 5.8 });

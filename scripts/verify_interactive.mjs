@@ -108,9 +108,34 @@ try {
   await page.click('#btnToggleHud');
   assert.equal(await page.evaluate(() => document.getElementById('hudFormula').classList.contains('hidden')), true, 'HUD should collapse again on click');
 
-  await page.click('[data-stid-dock="prologue"]');
+  // Verify Dock Row 1 order: 1 = 直線方程 (s1), 2 = 聯立方程 (prologue), + Point -> Line -> 2 Lines progression
+  const dockIds = await page.evaluate(() => Array.from(document.querySelectorAll('[data-stid-dock]')).map((b) => b.dataset.stidDock));
+  assert.deepEqual(dockIds.slice(0, 2), ['s1', 'prologue'], `Expected s1 first then prologue, got ${JSON.stringify(dockIds.slice(0, 2))}`);
+
+  await page.click('[data-stid-dock="s1"]');
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(await page.evaluate(() => window.__mathMapDebug.getState().lineStage), 0, 'Station 1 must open at Stage 0 (1 Point)');
+  await page.screenshot({ path: path.join(qcDir, 'app_01c_s1_point.png') });
+
+  await page.click('[data-snap-id="s1_stage1"]');
+  await new Promise((r) => setTimeout(r, 220));
+  let st1 = await page.evaluate(() => window.__mathMapDebug.getState());
+  assert.equal(st1.lineStage, 1, 'Stage 1 (Point + Point -> Line) expected');
+  assert(Math.abs(st1.solved.m1 - 2) < 0.01, `Expected m1=2 from (0,-1)->(2,3), got ${st1.solved.m1}`);
+  await page.screenshot({ path: path.join(qcDir, 'app_01d_s1_line.png') });
+
+  await page.click('[data-snap-id="s1_stage2_perp"]');
+  await new Promise((r) => setTimeout(r, 220));
+  st1 = await page.evaluate(() => window.__mathMapDebug.getState());
+  assert.equal(st1.lineStage, 2, 'Stage 2 (1->2 Lines) expected');
+  assert.equal(st1.solved.isPerp, true, 'Expected perpendicular lines in stage 2');
+  await page.screenshot({ path: path.join(qcDir, 'app_01e_s1_twolines.png') });
+
+  // Test handoff from Station 1 -> Station 2 Simultaneous Equations
+  await page.click('#btnHandoffStn2');
   await new Promise((r) => setTimeout(r, 200));
-  assert.equal(await page.evaluate(() => document.getElementById('dynamicSliders').classList.contains('hidden')), false, 'Station sliders should show in station mode');
+  assert.equal(await page.evaluate(() => window.__mathMapDebug.getState().stationId), 'prologue', 'Handoff should open Station 2 (prologue)');
+
   await page.click('[data-dock-overview="cosmos"]');
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(await page.evaluate(() => window.__mathMapDebug.getState().viewMode), 'cosmos', 'Overview button should return to cosmos');

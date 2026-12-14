@@ -20,7 +20,7 @@ function readLang() {
 const DEFAULT_STATE = {
   lang: readLang(),
   viewMode: 'cosmos', // cosmos | evolution | coordBox | centres | exam | station
-  stationId: 'prologue',
+  stationId: 's1',
   activeLens: 'all',
   activeTab: 'routes',
   drawerOpen: false,
@@ -38,13 +38,17 @@ const DEFAULT_STATE = {
   selectedPin: null,
   examHighlight: null,
   activeExamId: null,
-  // Station slider params
+  // Station 1 (point -> line -> 2 lines) + Station 2-8 params
+  lineStage: 0,
+  lineProg: 1.0,
+  p1x: 0,
+  p1y: -1,
+  p2x: 2,
+  p2y: 3,
   simM1: 2,
   simC1: -1,
   simM2: -1,
   simC2: 5,
-  l1m: 2,
-  l1c: -1,
   l2m: -0.5,
   l2c: 2,
   qa: 1,
@@ -140,6 +144,11 @@ function selectStation(stationId) {
   appState.examHighlight = null;
   appState.activeExamId = null;
   appState.scrubPct = 0;
+  if (stationId === 's1') {
+    appState.lineStage = 0;
+    appState.lineProg = 1.0;
+    appState.showTrap = false;
+  }
   rebuildSliders();
   rebuildDockSnaps();
   targetCameraForView();
@@ -152,8 +161,21 @@ function applySnap(snapId) {
   else if (snapId === 'sim_parallel') Object.assign(appState, { simM1: 1.5, simC1: 2, simM2: 1.5, simC2: -2, showLp: false });
   else if (snapId === 'sim_coincident') Object.assign(appState, { simM1: 1.5, simC1: 1, simM2: 1.5, simC2: 1, showLp: false });
   else if (snapId === 'sim_lp') Object.assign(appState, { simM1: 1.5, simC1: 3, simM2: -1.25, simC2: 4, showLp: true });
-  else if (snapId === 's1_perp') Object.assign(appState, { l1m: 2, l1c: -1, l2m: -0.5, l2c: 2, showTrap: false });
-  else if (snapId === 's1_para') Object.assign(appState, { l1m: 1.5, l1c: 2, l2m: 1.5, l2c: -1.5, showTrap: false });
+  else if (snapId === 's1_stage0') Object.assign(appState, { lineStage: 0, lineProg: 1.0, p1x: 0, p1y: -1, showTrap: false, scrubPct: 15 });
+  else if (snapId === 's1_stage1') Object.assign(appState, { lineStage: 1, lineProg: 1.0, p1x: 0, p1y: -1, p2x: 2, p2y: 3, showTrap: false, scrubPct: 50 });
+  else if (snapId === 's1_stage2_perp' || snapId === 's1_perp') {
+    const dx = (appState.p2x ?? 2) - (appState.p1x ?? 0);
+    const dy = (appState.p2y ?? 3) - (appState.p1y ?? -1);
+    const curM1 = Math.abs(dx) > 1e-4 ? dy / dx : 2;
+    const perpM = Math.abs(curM1) > 0.05 ? Number((-1 / curM1).toFixed(2)) : 0;
+    Object.assign(appState, { lineStage: 2, lineProg: 1.0, l2m: perpM, l2c: 2, showTrap: false, scrubPct: 90 });
+  } else if (snapId === 's1_stage2_para' || snapId === 's1_para') {
+    const dx = (appState.p2x ?? 2) - (appState.p1x ?? 0);
+    const dy = (appState.p2y ?? 3) - (appState.p1y ?? -1);
+    const curM1 = Math.abs(dx) > 1e-4 ? dy / dx : 2;
+    const curC1 = (appState.p1y ?? -1) - curM1 * (appState.p1x ?? 0);
+    Object.assign(appState, { lineStage: 2, lineProg: 1.0, l2m: Number(curM1.toFixed(2)), l2c: Number((curC1 + 2.5).toFixed(2)), showTrap: false, scrubPct: 90 });
+  }
   else if (snapId === 's2_r2') Object.assign(appState, { qa: 1, qh: 2, qk: -1, qLineD: -1 });
   else if (snapId === 's2_tan') Object.assign(appState, { qa: 1, qh: 2, qk: -1, qLineD: -3.25 });
   else if (snapId === 's3_left2') Object.assign(appState, { trH: 2, trB: 1, trA: 1, trK: 0, showTrap: true });
@@ -172,6 +194,7 @@ function applySnap(snapId) {
   else if (snapId === 's7_acute') Object.assign(appState, { triCx: 2.5, triCy: 6.5, showTrap: false });
   else if (snapId === 's7_obtuse') Object.assign(appState, { triCx: -2.6, triCy: 5.8, showTrap: true });
   rebuildSliders();
+  rebuildDockSnaps();
   syncSceneAndUI();
 }
 
@@ -193,14 +216,26 @@ function applyScrubPhase(u) {
     return;
   }
   const st = appState.stationId;
-  if (st === 's4') appState.logMorph = u;
+  if (st === 's1') {
+    const prev = appState.lineStage;
+    if (u < 0.33) {
+      appState.lineStage = 0;
+      appState.lineProg = u / 0.33;
+    } else if (u < 0.67) {
+      appState.lineStage = 1;
+      appState.lineProg = (u - 0.33) / 0.34;
+    } else {
+      appState.lineStage = 2;
+      appState.lineProg = (u - 0.67) / 0.33;
+    }
+    if (prev !== appState.lineStage) rebuildDockSnaps();
+  } else if (st === 's4') appState.logMorph = u;
   else if (st === 's5') appState.trailU = 0.05 + 0.95 * u;
   else if (st === 's6') appState.cirC = 1 + u * (5 * Math.SQRT2 - 1);
   else if (st === 's7') {
     appState.triCx = 2.0 * (1 - u) + -2.8 * u;
     appState.triCy = 7.8 * (1 - u) + 5.8 * u;
   } else if (st === 'prologue') appState.simC1 = -1 + Math.sin(u * Math.PI * 2) * 2.5;
-  else if (st === 's1') appState.l2m = -0.5 + Math.sin(u * Math.PI * 2) * 1.5;
   else if (st === 's2') appState.qLineD = -3.5 + u * 5.0;
   else if (st === 's3') appState.trH = -2 + u * 4;
 }
@@ -283,14 +318,38 @@ function rebuildDockSnaps() {
   }
 
   const st = activeStationObj();
+  const curSolved = solveStation(appState);
   st.snaps.forEach((sn, idx) => {
+    const isStageOn =
+      appState.stationId === 's1' &&
+      ((sn.id === 's1_stage0' && appState.lineStage === 0) ||
+        (sn.id === 's1_stage1' && appState.lineStage === 1) ||
+        (sn.id === 's1_stage2_perp' && appState.lineStage === 2 && !curSolved.isPara) ||
+        (sn.id === 's1_stage2_para' && appState.lineStage === 2 && curSolved.isPara));
     const btn = document.createElement('button');
-    btn.className = 'dock-pill';
+    btn.className = `dock-pill${isStageOn ? ' view-active' : ''}`;
     btn.dataset.snapId = sn.id;
     btn.innerHTML = `<span class="key-badge">${ROMAN[idx] || idx + 1}</span><span>${sn[appState.lang]}</span>`;
     btn.addEventListener('click', () => applySnap(sn.id));
     host.appendChild(btn);
   });
+
+  if (appState.stationId === 's1') {
+    const linkBtn = document.createElement('button');
+    linkBtn.id = 'btnHandoffStn2';
+    linkBtn.className = 'dock-pill view-active';
+    linkBtn.innerHTML = `<span class="key-badge">→2</span><span>${appState.lang === 'zh' ? '帶此兩線入站 2 聯立' : 'Solve Pair in Stn 2'}</span>`;
+    linkBtn.addEventListener('click', () => {
+      const s = solveStation(appState);
+      appState.simM1 = s.isVertical ? 2 : Number(s.m1.toFixed(2));
+      appState.simC1 = s.isVertical ? -1 : Number(s.c1.toFixed(2));
+      appState.simM2 = Number((appState.l2m ?? -0.5).toFixed(2));
+      appState.simC2 = Number((appState.l2c ?? 2).toFixed(2));
+      appState.showLp = false;
+      selectStation('prologue');
+    });
+    host.appendChild(linkBtn);
+  }
 
   const trapBtn = document.createElement('button');
   trapBtn.id = 'btnQuickTrap';
@@ -360,7 +419,7 @@ function buildStaticUI() {
   document.getElementById('secRoutesTitle').textContent = d.routesTitle;
   document.getElementById('secLpTitle').textContent = d.lpTitle;
   document.getElementById('secLpBody').textContent = d.lpBody;
-  document.getElementById('btnLaunchLp').textContent = appState.lang === 'zh' ? '⚡ 跳去站點 1 實時開 LP 可行域' : '⚡ Open LP Region in Station 1';
+  document.getElementById('btnLaunchLp').textContent = appState.lang === 'zh' ? '⚡ 跳去站點 2 實時開 LP 可行域' : '⚡ Open LP Region in Station 2';
   document.getElementById('secDseTitle').textContent = d.dseTableTitle;
   document.getElementById('secGlossaryTitle').textContent = d.glossaryTitle;
   document.getElementById('lblQuizSync').textContent = d.quizSyncLbl;
@@ -483,7 +542,9 @@ function syncSceneAndUI() {
 
   if (isCosmos || appState.viewMode === 'exam') {
     document.getElementById('hudEq').textContent =
-      appState.lang === 'zh' ? '北斗七星指極星圖：序幕搖光出發 → 指極星直指北極四心' : 'Big Dipper + Polaris Map: Alkaid (Prologue) → Pointer Stars → Polaris (4 Centres)';
+      appState.lang === 'zh'
+        ? '北斗七星指極星圖：站 1 直線由一點出發 → 站 2 聯立交點 → 歸於北極四心'
+        : 'Big Dipper + Polaris Map: Stn 1 Line from 1 Point → Stn 2 Simultaneous → Polaris 4 Centres';
     document.getElementById('hudSub').textContent =
       appState.lang === 'zh' ? '點擊星圖中任意恆星站點或底部 1–8，即刻進入專屬互動實驗！' : 'Click any constellation star or bottom 1–8 to dive into its 3D/2D lab!';
     document.getElementById('hudTrap').textContent = d.tipFloat;
@@ -744,11 +805,8 @@ document.querySelectorAll('[data-dock-view]').forEach((b) =>
 // Wire Dock Row 5 (Playback & Scrubber)
 document.getElementById('btnQuickPlay').addEventListener('click', () => {
   if (appState.viewMode === 'cosmos' || appState.viewMode === 'exam' || appState.viewMode === 'evolution') {
-    appState.stationId = 's4';
-    appState.viewMode = 'station';
-    rebuildSliders();
-    rebuildDockSnaps();
-    targetCameraForView();
+    selectStation('s1');
+    appState.scrubPct = 0;
   }
   appState.playing = !appState.playing;
   syncSceneAndUI();
