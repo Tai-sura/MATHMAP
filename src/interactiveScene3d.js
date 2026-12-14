@@ -91,6 +91,46 @@ function makeStarburstTexture() {
   return tex;
 }
 
+function makeDiffStarTexture() {
+  const c = document.createElement('canvas');
+  c.width = 192;
+  c.height = 192;
+  const g = c.getContext('2d');
+  const cx = 96;
+  const cy = 96;
+  const grad = g.createRadialGradient(cx, cy, 1, cx, cy, 94);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.16, 'rgba(255,246,214,0.92)');
+  grad.addColorStop(0.42, 'rgba(180,220,255,0.28)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 192, 192);
+
+  // Tapering 4-point diffraction spikes + subtle 45 deg cross glint
+  const drawSpike = (ang, len, wid, alpha) => {
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(ang);
+    const spG = g.createLinearGradient(-len, 0, len, 0);
+    spG.addColorStop(0, 'rgba(255,255,255,0)');
+    spG.addColorStop(0.5, `rgba(255,252,240,${alpha})`);
+    spG.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = spG;
+    g.beginPath();
+    g.ellipse(0, 0, len, wid, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  };
+  drawSpike(0, 88, 2.2, 0.92);
+  drawSpike(Math.PI / 2, 88, 2.2, 0.92);
+  drawSpike(Math.PI / 4, 44, 1.3, 0.42);
+  drawSpike(-Math.PI / 4, 44, 1.3, 0.42);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export class InteractiveMathMap3D {
   constructor(canvas, { width = 960, height = 680, bloomStrength = 1.12 } = {}) {
     this.canvas = canvas;
@@ -151,9 +191,16 @@ export class InteractiveMathMap3D {
       dimWire: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.20, 0.28, 0.44), transparent: true, opacity: 0.25 }),
       triFillGold: new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
       lpFillGreen: new THREE.MeshBasicMaterial({ color: '#10b981', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
+      celestialGrid: new THREE.MeshBasicMaterial({ color: '#3b82f6', transparent: true, opacity: 0.09, depthWrite: false }),
+      skeletonLine: new THREE.MeshBasicMaterial({ color: '#93c5fd', transparent: true, opacity: 0.24, depthWrite: false }),
+      echoArc: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 1.32, 2.05), transparent: true, opacity: 0.72, toneMapped: false }),
+      polarisHalo: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.1, 0.95, 1.25), transparent: true, opacity: 0.55, toneMapped: false }),
     };
 
     this.starTex = makeStarburstTexture();
+    this.diffStarTex = makeDiffStarTexture();
+    this.echoCurve = null;
+    this.echoPulse = null;
     const goldTex = makeBokehTexture('rgba(255,220,145,0.75)', 'rgba(235,155,45,0.16)');
     const blueTex = makeBokehTexture('rgba(130,205,255,0.62)', 'rgba(56,189,248,0.10)');
     this.bokehGroup = new THREE.Group();
@@ -223,6 +270,20 @@ export class InteractiveMathMap3D {
     this.labels = [];
     this.pins = [];
     this.stationAnchors = [];
+    this.echoCurve = null;
+    this.echoPulse = null;
+  }
+
+  _addCelestialGrid(polePos) {
+    const z = polePos[2] ?? -1.8;
+    [2.4, 4.8, 7.2, 9.6, 12.0].forEach((r) => {
+      this._addCircle(polePos[0], polePos[1], r, 0.008, this.mats.celestialGrid, z);
+    });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const p1 = [polePos[0] + Math.cos(a) * 13.0, polePos[1] + Math.sin(a) * 13.0, z];
+      this._addSeg([polePos[0], polePos[1], z], p1, 0.006, this.mats.celestialGrid);
+    }
   }
 
   _addSeg(p0, p1, rad, mat) {
@@ -301,7 +362,10 @@ export class InteractiveMathMap3D {
     const examHighlight = state.examHighlight || null;
 
     if (vm === 'cosmos' || vm === 'exam') {
-      // 8 glowing 3D Island anchor rings + 3 tri-colored HDR bridge arcs
+      const byId = Object.fromEntries(STATIONS.map((s) => [s.id, s]));
+      const pole = byId.s7.pos;
+      this._addCelestialGrid([pole[0], pole[1], -1.8]);
+
       STATIONS.forEach((s) => {
         const isOn =
           examHighlight
@@ -321,28 +385,100 @@ export class InteractiveMathMap3D {
           ? this.mats.redCore
           : this.mats.blueAxis;
 
-        this._addDot(s.pos, isOn ? 0.22 : 0.13, nodeMat);
-        if (isOn) this._addStar(s.pos, 1.3);
-        this.stationAnchors.push({ id: s.id, pos: s.pos, lit: isOn });
+        const rad = !isOn ? 0.10 : s.mag === 1 ? 0.21 : s.mag === 2 ? 0.16 : 0.13;
+        this._addDot(s.pos, rad, nodeMat);
+
+        if (isOn) {
+          const spScale = s.isPolaris ? 2.7 : s.mag === 1 ? 1.95 : s.mag === 2 ? 1.45 : 1.15;
+          const sp = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: this.diffStarTex,
+              color: s.col,
+              transparent: true,
+              opacity: s.isPolaris ? 0.98 : 0.88,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            })
+          );
+          sp.position.set(s.pos[0], s.pos[1], (s.pos[2] ?? 0) + 0.06);
+          sp.scale.set(spScale, spScale, 1);
+          this.dynGroup.add(sp);
+        }
+
+        if (s.isPolaris && isOn) {
+          this._addCircle(s.pos[0], s.pos[1], 0.52, 0.014, this.mats.polarisHalo, s.pos[2] ?? -0.35);
+        }
+
+        this.stationAnchors.push({ id: s.id, pos: s.pos, lit: isOn, labelDir: s.labelDir || 'bottom' });
       });
 
-      const BRIDGES = [
-        { from: 's2', to: 's3', thread: 'coord', mid: [0, 2.4, -1.6], mat: this.mats.goldCore },
-        { from: 's3', to: 's4', thread: 'coord', mid: [0, 0.35, -1.8], mat: this.mats.goldCore },
-        { from: 's5', to: 's6', thread: 'cond', mid: [0, -1.75, -1.8], mat: this.mats.greenCore },
-        { from: 's6', to: 's7', thread: 'cond', mid: [0, -3.55, -1.5], mat: this.mats.greenCore },
-        { from: 's1', to: 's2', thread: 'graph', mid: [0, 2.8, -2.1], mat: this.mats.blueAxis },
-        { from: 'prologue', to: 's7', thread: 'graph', mid: [0, 0.4, -2.6], mat: this.mats.blueAxis },
+      // Layer 1: Canonical Big Dipper skeleton (with closed ladle bowl)
+      const SKELETON = [
+        ['prologue', 's1'],
+        ['s1', 's2'],
+        ['s2', 's3'],
+        ['s3', 's4'],
+        ['s4', 's5'],
+        ['s5', 's6'],
+        ['s6', 's3'],
       ];
-      const byId = Object.fromEntries(STATIONS.map((s) => [s.id, s]));
+      SKELETON.forEach(([a, b]) => {
+        this._addSeg(byId[a].pos, byId[b].pos, 0.013, this.mats.skeletonLine);
+      });
+
+      // Dashed Pointer Ray: Merak (s5) -> Dubhe (s6) -> Polaris (s7)
+      if (lens === 'all' || lens === 'cond') {
+        const p6 = new THREE.Vector3(...byId.s6.pos);
+        const p7 = new THREE.Vector3(...byId.s7.pos);
+        for (let k = 0; k < 6; k++) {
+          const u0 = 0.08 + k * 0.145;
+          const u1 = u0 + 0.075;
+          const q0 = p6.clone().lerp(p7, u0);
+          const q1 = p6.clone().lerp(p7, u1);
+          this._addSeg([q0.x, q0.y, q0.z], [q1.x, q1.y, q1.z], 0.016, this.mats.greenCore);
+        }
+      }
+
+      // Layer 2: Thematic Bridges (coord / cond / graph)
+      const BRIDGES = [
+        { from: 's2', to: 's3', thread: 'coord', mid: [-0.70, -0.05, 0.28], mat: this.mats.goldCore },
+        { from: 's3', to: 's4', thread: 'coord', mid: [0.42, -1.55, 0.44], mat: this.mats.goldCore },
+        { from: 's5', to: 's6', thread: 'cond', mid: [3.48, -1.16, 0.18], mat: this.mats.greenCore },
+        { from: 's6', to: 's7', thread: 'cond', mid: [4.22, 1.42, -0.14], mat: this.mats.greenCore },
+        { from: 'prologue', to: 's1', thread: 'graph', mid: [-4.45, 0.20, -0.30], mat: this.mats.blueAxis },
+        { from: 's1', to: 's2', thread: 'graph', mid: [-2.60, 0.48, -0.02], mat: this.mats.blueAxis },
+        { from: 's2', to: 's4', thread: 'graph', mid: [-0.95, -1.45, 0.32], mat: this.mats.blueAxis },
+      ];
       BRIDGES.forEach((b) => {
         const p0 = byId[b.from].pos;
         const p1 = byId[b.to].pos;
         const lit = examHighlight ? examHighlight.includes(b.from) && examHighlight.includes(b.to) : lens === 'all' || lens === b.thread;
         const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(...p0), new THREE.Vector3(...b.mid), new THREE.Vector3(...p1));
-        const geo = new THREE.TubeGeometry(curve, 52, lit ? 0.045 : 0.018, 8, false);
+        const geo = new THREE.TubeGeometry(curve, 52, lit ? 0.032 : 0.012, 8, false);
         this.dynGroup.add(new THREE.Mesh(geo, lit ? b.mat : this.mats.dimWire));
       });
+
+      // Layer 3: Outer Celestial Story-Arc (prologue <-> Polaris s7)
+      const echoLit = examHighlight ? examHighlight.includes('prologue') && examHighlight.includes('s7') : lens === 'all';
+      const echoCurve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(...byId.prologue.pos),
+        new THREE.Vector3(-0.45, 4.65, -1.15),
+        new THREE.Vector3(...byId.s7.pos)
+      );
+      const echoGeo = new THREE.TubeGeometry(echoCurve, 72, echoLit ? 0.020 : 0.009, 8, false);
+      this.dynGroup.add(new THREE.Mesh(echoGeo, echoLit ? this.mats.echoArc : this.mats.dimWire));
+      if (echoLit) {
+        this.echoCurve = echoCurve;
+        this.echoPulse = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), this.mats.whiteCore);
+        this.echoPulse.position.copy(echoCurve.getPoint(0));
+        this.dynGroup.add(this.echoPulse);
+      }
+
+      if (lens === 'all' && !examHighlight) {
+        const isEn = state.lang === 'en';
+        this._lbl(isEn ? 'Story Arc: 2 Lines → Polaris 4 Centres' : '首尾呼應：兩線一點 ⇢ 歸於北極四心', [1.45, 3.85, -0.8], '#93c5fd');
+        this._lbl(isEn ? 'Pointer Stars → Polaris' : '指極星 → 北極星', [4.75, 1.15, -0.1], '#6ee7b7');
+      }
       return;
     }
 
@@ -621,6 +757,9 @@ export class InteractiveMathMap3D {
   render(tSec = 0) {
     for (const sp of this.bokehGroup.children) {
       sp.position.y = sp.userData.baseY + Math.sin(tSec * sp.userData.spd + sp.position.x * 0.3) * 0.32;
+    }
+    if (this.echoPulse && this.echoCurve) {
+      this.echoPulse.position.copy(this.echoCurve.getPoint((tSec * 0.14) % 1));
     }
     this.renderer.setRenderTarget(this.sceneRT);
     this.renderer.render(this.scene, this.camera);

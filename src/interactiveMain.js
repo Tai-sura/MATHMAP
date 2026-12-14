@@ -88,8 +88,15 @@ function targetCameraForView(instant = false) {
   let pos = [0, 0.5, 14.5];
   let tgt = [0, 0.4, 0];
   if (appState.viewMode === 'cosmos' || appState.viewMode === 'exam') {
-    pos = [-0.7, 0.4, 16.4];
-    tgt = [-0.7, 0.3, 0];
+    const aspect = scene3d.width / Math.max(1, scene3d.height);
+    const isNarrow = scene3d.width < 600;
+    const zDist = isNarrow
+      ? 26.5
+      : aspect < 1.28
+      ? 16.2 * (1.28 / Math.max(0.88, aspect))
+      : 16.0;
+    pos = [-0.25, isNarrow ? 0.55 : 0.2, zDist];
+    tgt = [-0.25, isNarrow ? 0.55 : 0.15, 0];
   } else if (appState.viewMode === 'evolution') {
     pos = [7.8, 3.8, 12.6];
     tgt = [0, 1.2, 0];
@@ -344,9 +351,9 @@ function syncSceneAndUI() {
 
   if (appState.viewMode === 'cosmos' || appState.viewMode === 'exam') {
     document.getElementById('hudEq').textContent =
-      appState.lang === 'zh' ? '序幕兩線一點 → 終幕三條件一顆心' : 'Prologue 2 Lines → Finale 3 Conditions (1 Centre)';
+      appState.lang === 'zh' ? '北斗七星指極星圖：序幕搖光出發 → 指極星直指北極四心' : 'Big Dipper + Polaris Map: Alkaid (Prologue) → Pointer Stars → Polaris (4 Centres)';
     document.getElementById('hudSub').textContent =
-      appState.lang === 'zh' ? '點擊星圖中任意站點，即刻俯衝進入專屬互動實驗！' : 'Click any station island to dive into its live 3D/2D lab!';
+      appState.lang === 'zh' ? '點擊星圖中任意恆星站點，即刻俯衝進入專屬互動實驗！' : 'Click any constellation star to dive into its live 3D/2D lab!';
     document.getElementById('hudTrap').textContent = d.tipFloat;
   } else if (appState.viewMode === 'evolution') {
     document.getElementById('hudEq').textContent = 'Degree 1 (y=x+1)  →  Degree 2 (y=ax²)  →  Circle (x²+y²=r²)';
@@ -400,10 +407,10 @@ function renderOverlay() {
     for (const s of proj.stations) {
       const meta = STATIONS.find((x) => x.id === s.id);
       const btn = document.createElement('button');
-      btn.className = `station-card-3d${s.lit ? '' : ' dimmed'}`;
+      btn.className = `station-card-3d dir-${meta.labelDir || 'bottom'}${meta.isPolaris ? ' polaris' : ''}${s.lit ? '' : ' dimmed'}`;
       btn.dataset.stidCard = s.id;
       btn.style.borderColor = meta.col;
-      btn.innerHTML = `<div class="st-num" style="color:${meta.col};">${meta.num} · ${meta.form}</div><div class="st-title">${meta[appState.lang].title}</div>`;
+      btn.innerHTML = `<div class="st-num" style="color:${meta.col};">${meta.num} · ${meta.form}</div><div class="st-title">${meta[appState.lang].title}</div><div class="st-star">${meta.starName[appState.lang]}</div>`;
       btn.addEventListener('click', () => {
         appState.stationId = meta.id;
         appState.viewMode = meta.id === 's7' ? 'centres' : 'station';
@@ -624,8 +631,16 @@ document.getElementById('btnQuizDemo').addEventListener('click', () => {
 });
 
 // Resize
+let lastAspect = (viewport.clientWidth || 960) / Math.max(1, viewport.clientHeight || 680);
 new ResizeObserver(() => {
-  scene3d.resize(viewport.clientWidth || 960, viewport.clientHeight || 680);
+  const nw = viewport.clientWidth || 960;
+  const nh = viewport.clientHeight || 680;
+  scene3d.resize(nw, nh);
+  const newAspect = nw / Math.max(1, nh);
+  if ((appState.viewMode === 'cosmos' || appState.viewMode === 'exam') && Math.abs(newAspect - lastAspect) > 0.12) {
+    lastAspect = newAspect;
+    targetCameraForView(true);
+  }
 }).observe(viewport);
 
 // Init
