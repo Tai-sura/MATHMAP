@@ -91,8 +91,29 @@ try {
   });
   assert(glCheck.w > 400 && glCheck.h > 400, 'WebGL canvas size check');
 
-  // 1. Cosmos 8-station Map capture
+  // 1. Default collapsed HUD/Drawer + Cosmos full-width Map check & capture
+  const initFlags = await page.evaluate(() => ({
+    hudHidden: document.getElementById('hudFormula').classList.contains('hidden'),
+    drawerHidden: document.getElementById('sideDrawer').classList.contains('hidden'),
+    vpH: document.getElementById('viewport').clientHeight,
+  }));
+  assert.equal(initFlags.hudHidden, true, 'HUD formula card must be collapsed by default');
+  assert.equal(initFlags.drawerHidden, true, 'Side drawer must be closed by default');
+  assert(initFlags.vpH >= 420, `Desktop viewport height should be >=420px, got ${initFlags.vpH}`);
   await page.screenshot({ path: path.join(qcDir, 'app_01_cosmos.png') });
+
+  // Toggle HUD formula card open & closed, then test Row 1 dock 1-8 & Overview
+  await page.click('#btnToggleHud');
+  assert.equal(await page.evaluate(() => document.getElementById('hudFormula').classList.contains('hidden')), false, 'HUD should open on click');
+  await page.click('#btnToggleHud');
+  assert.equal(await page.evaluate(() => document.getElementById('hudFormula').classList.contains('hidden')), true, 'HUD should collapse again on click');
+
+  await page.click('[data-stid-dock="prologue"]');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await page.evaluate(() => document.getElementById('dynamicSliders').classList.contains('hidden')), false, 'Station sliders should show in station mode');
+  await page.click('[data-dock-overview="cosmos"]');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await page.evaluate(() => window.__mathMapDebug.getState().viewMode), 'cosmos', 'Overview button should return to cosmos');
 
   // 2. Prologue exact intersection + parallel snap check
   await page.evaluate(() => window.__mathMapDebug.setState({ viewMode: 'station', stationId: 'prologue', simM1: 2, simC1: -1, simM2: -1, simC2: 5 }));
@@ -139,15 +160,16 @@ try {
   assert.equal(st.solved.fc.kind, 'obtuse', 'Obtuse classification expected');
   await page.screenshot({ path: path.join(qcDir, 'app_05_centres_obtuse.png') });
 
-  // 8. EN (EMI) persistence + Quiz wrong choice triggers trap + capture
+  // 8. EN (EMI) persistence + Slide-over Quiz drawer wrong choice triggers trap + capture
   await page.click('#btnLangToggle');
-  await page.click('[data-tab="quiz"]');
+  await page.click('#btnQuizShort');
   await new Promise((r) => setTimeout(r, 250));
   await page.click('.quiz-opt'); // option 0 = wrong trap
   await new Promise((r) => setTimeout(r, 250));
   st = await page.evaluate(() => window.__mathMapDebug.getState());
   assert.equal(st.showTrap, true, 'Wrong quiz option should activate trap highlight');
   await page.screenshot({ path: path.join(qcDir, 'app_06_en_quiz.png') });
+  await page.click('#btnCloseDrawer');
 
   await page.reload({ waitUntil: 'networkidle0' });
   await page.waitForFunction(() => window.__interactiveReady === true);

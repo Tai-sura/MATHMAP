@@ -6,6 +6,7 @@ import { solveStation } from './mathMapSolver.js';
 import { InteractiveMathMap3D } from './interactiveScene3d.js';
 
 const STORAGE_LANG_KEY = 'dse-mathmap-lang';
+const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi'];
 
 function readLang() {
   try {
@@ -21,12 +22,17 @@ const DEFAULT_STATE = {
   viewMode: 'cosmos', // cosmos | evolution | coordBox | centres | exam | station
   stationId: 'prologue',
   activeLens: 'all',
-  activeTab: 'lab',
+  activeTab: 'routes',
+  drawerOpen: false,
   dimMode: '2d', // 2d | 3d
   showTrap: false,
-  showHud: true,
+  showHud: false, // default collapsed per user confirmation
+  showChain: false, // default collapsed
+  showPins: true,
   showLp: false,
   playing: false,
+  slowMo: false,
+  scrubPct: 0,
   animT: 0,
   chainIdx: -1,
   selectedPin: null,
@@ -72,8 +78,8 @@ const canvas3d = document.getElementById('canvas3d');
 const overlayLayer = document.getElementById('overlayLayer');
 
 const scene3d = new InteractiveMathMap3D(canvas3d, {
-  width: viewport.clientWidth || 960,
-  height: viewport.clientHeight || 680,
+  width: viewport.clientWidth || 1280,
+  height: viewport.clientHeight || 560,
   bloomStrength: 1.12,
 });
 
@@ -81,33 +87,31 @@ const controls = new OrbitControls(scene3d.camera, canvas3d);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.minDistance = 6;
-controls.maxDistance = 36;
+controls.maxDistance = 38;
 
 let camTween = null;
-function targetCameraForView(instant = false) {
-  let pos = [0, 0.5, 14.5];
-  let tgt = [0, 0.4, 0];
+function computeCameraPose() {
   if (appState.viewMode === 'cosmos' || appState.viewMode === 'exam') {
     const aspect = scene3d.width / Math.max(1, scene3d.height);
     const isNarrow = scene3d.width < 600;
     const zDist = isNarrow
-      ? 26.5
-      : aspect < 1.28
-      ? 16.2 * (1.28 / Math.max(0.88, aspect))
-      : 16.0;
-    pos = [-0.25, isNarrow ? 0.55 : 0.2, zDist];
-    tgt = [-0.25, isNarrow ? 0.55 : 0.15, 0];
-  } else if (appState.viewMode === 'evolution') {
-    pos = [7.8, 3.8, 12.6];
-    tgt = [0, 1.2, 0];
-  } else if (appState.dimMode === '3d') {
-    pos = [4.6, 3.8, 13.8];
-    tgt = [0, 0.8, 0];
-  } else {
-    pos = [0, 0.8, 13.6];
-    tgt = [0, 0.8, 0];
+      ? 25.5
+      : aspect < 1.35
+      ? 14.2 * (1.35 / Math.max(0.85, aspect))
+      : 13.8;
+    return { pos: [-0.25, isNarrow ? 0.55 : 0.35, zDist], tgt: [-0.25, isNarrow ? 0.55 : 0.35, 0] };
   }
+  if (appState.viewMode === 'evolution') {
+    return { pos: [7.8, 3.8, 12.6], tgt: [0, 1.2, 0] };
+  }
+  if (appState.dimMode === '3d') {
+    return { pos: [4.6, 3.8, 13.8], tgt: [0, 0.8, 0] };
+  }
+  return { pos: [0, 0.8, 13.6], tgt: [0, 0.8, 0] };
+}
 
+function targetCameraForView(instant = false) {
+  const { pos, tgt } = computeCameraPose();
   if (instant) {
     scene3d.camera.position.set(...pos);
     controls.target.set(...tgt);
@@ -127,6 +131,19 @@ function targetCameraForView(instant = false) {
 
 function activeStationObj() {
   return STATIONS.find((s) => s.id === appState.stationId) || STATIONS[0];
+}
+
+function selectStation(stationId) {
+  appState.stationId = stationId;
+  appState.viewMode = stationId === 's7' ? 'centres' : 'station';
+  appState.selectedPin = null;
+  appState.examHighlight = null;
+  appState.activeExamId = null;
+  appState.scrubPct = 0;
+  rebuildSliders();
+  rebuildDockSnaps();
+  targetCameraForView();
+  syncSceneAndUI();
 }
 
 function applySnap(snapId) {
@@ -158,70 +175,192 @@ function applySnap(snapId) {
   syncSceneAndUI();
 }
 
+function applyScrubPhase(u) {
+  const vm = appState.viewMode;
+  if (vm === 'cosmos' || vm === 'exam' || vm === 'evolution') {
+    const base = computeCameraPose();
+    const ang = Math.sin(u * Math.PI * 2) * 0.24;
+    const dx = base.pos[0] - base.tgt[0];
+    const dz = base.pos[2] - base.tgt[2];
+    const dist = Math.hypot(dx, dz);
+    scene3d.camera.position.set(
+      base.tgt[0] + Math.sin(ang) * dist,
+      base.pos[1] + Math.sin(u * Math.PI) * 0.55,
+      base.tgt[2] + Math.cos(ang) * dist
+    );
+    controls.target.set(...base.tgt);
+    controls.update();
+    return;
+  }
+  const st = appState.stationId;
+  if (st === 's4') appState.logMorph = u;
+  else if (st === 's5') appState.trailU = 0.05 + 0.95 * u;
+  else if (st === 's6') appState.cirC = 1 + u * (5 * Math.SQRT2 - 1);
+  else if (st === 's7') {
+    appState.triCx = 2.0 * (1 - u) + -2.8 * u;
+    appState.triCy = 7.8 * (1 - u) + 5.8 * u;
+  } else if (st === 'prologue') appState.simC1 = -1 + Math.sin(u * Math.PI * 2) * 2.5;
+  else if (st === 's1') appState.l2m = -0.5 + Math.sin(u * Math.PI * 2) * 1.5;
+  else if (st === 's2') appState.qLineD = -3.5 + u * 5.0;
+  else if (st === 's3') appState.trH = -2 + u * 4;
+}
+
 function rebuildSliders() {
   const st = activeStationObj();
   const host = document.getElementById('dynamicSliders');
   host.innerHTML = '';
   for (const sp of st.sliders) {
     const val = appState[sp.key];
-    const row = document.createElement('div');
-    row.className = 'slider-row';
-    row.innerHTML = `
+    const card = document.createElement('div');
+    card.className = 'slider-card';
+    card.innerHTML = `
       <div class="slider-head">
         <span>${sp[appState.lang]}</span>
         <strong id="val_${sp.key}">${Number(val).toFixed(sp.step < 0.1 ? 2 : sp.step < 1 ? 2 : 0)}</strong>
       </div>
       <input type="range" min="${sp.min}" max="${sp.max}" step="${sp.step}" value="${val}" data-sl="${sp.key}" />
     `;
-    row.querySelector('input').addEventListener('input', (e) => {
+    card.querySelector('input').addEventListener('input', (e) => {
       appState.playing = false;
       appState[sp.key] = Number(e.target.value);
       syncSceneAndUI();
     });
-    host.appendChild(row);
+    host.appendChild(card);
+  }
+}
+
+function rebuildDockSnaps() {
+  const host = document.getElementById('dockSnaps');
+  host.innerHTML = '';
+  const vm = appState.viewMode;
+  const d = UI_TEXT[appState.lang];
+
+  if (vm === 'cosmos') {
+    ROUTES.forEach((r, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'dock-pill';
+      btn.dataset.dockRoute = r.id;
+      const shortName = appState.lang === 'zh' ? r.zh.name.split('（')[0] : r.en.name;
+      btn.innerHTML = `<span class="key-badge">${ROMAN[idx] || idx + 1}</span><span>${shortName}</span>`;
+      btn.addEventListener('click', () => {
+        appState.playing = false;
+        Object.assign(appState, r.applyState, { examHighlight: null, activeExamId: null, scrubPct: 0 });
+        rebuildSliders();
+        rebuildDockSnaps();
+        targetCameraForView();
+        syncSceneAndUI();
+      });
+      host.appendChild(btn);
+    });
+    return;
   }
 
-  const snapWrap = document.getElementById('snapWrap');
-  snapWrap.innerHTML = '';
-  for (const sn of st.snaps) {
-    const b = document.createElement('button');
-    b.textContent = sn[appState.lang];
-    b.addEventListener('click', () => applySnap(sn.id));
-    snapWrap.appendChild(b);
+  if (vm === 'exam') {
+    EXAM_MODES.forEach((ex, idx) => {
+      const btn = document.createElement('button');
+      btn.className = `dock-pill${appState.activeExamId === ex.id ? ' view-active' : ''}`;
+      btn.dataset.exid = ex.id;
+      btn.innerHTML = `<span class="key-badge">${ROMAN[idx] || idx + 1}</span><span>${ex[appState.lang]}</span>`;
+      btn.addEventListener('click', () => {
+        appState.activeExamId = ex.id;
+        appState.examHighlight = ex.stations;
+        rebuildDockSnaps();
+        syncSceneAndUI();
+      });
+      host.appendChild(btn);
+    });
+    return;
   }
+
+  if (vm === 'evolution') {
+    const infoBtn = document.createElement('button');
+    infoBtn.className = 'dock-pill view-active';
+    infoBtn.innerHTML = `<span class="key-badge">i</span><span>${
+      appState.lang === 'zh' ? '一次直線 → 二次拋物線 → 圓方程（拖曳 3D 檢視深度層）' : 'Line → Parabola → Circle (Drag 3D to inspect Z-layers)'
+    }</span>`;
+    host.appendChild(infoBtn);
+    return;
+  }
+
+  const st = activeStationObj();
+  st.snaps.forEach((sn, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'dock-pill';
+    btn.dataset.snapId = sn.id;
+    btn.innerHTML = `<span class="key-badge">${ROMAN[idx] || idx + 1}</span><span>${sn[appState.lang]}</span>`;
+    btn.addEventListener('click', () => applySnap(sn.id));
+    host.appendChild(btn);
+  });
+
+  const trapBtn = document.createElement('button');
+  trapBtn.id = 'btnQuickTrap';
+  trapBtn.className = `dock-pill trap${appState.showTrap ? ' active' : ''}`;
+  trapBtn.innerHTML = `<span class="key-badge">!</span><span>${d.quick.trap}</span>`;
+  trapBtn.addEventListener('click', () => {
+    appState.showTrap = !appState.showTrap;
+    trapBtn.classList.toggle('active', appState.showTrap);
+    syncSceneAndUI();
+  });
+  host.appendChild(trapBtn);
 }
 
 function buildStaticUI() {
   const d = UI_TEXT[appState.lang];
   document.documentElement.lang = appState.lang === 'zh' ? 'zh-HK' : 'en';
   document.getElementById('brandTitle').textContent = d.brand;
+  document.getElementById('btnGuideDrawer').textContent = d.guideBtn;
   document.getElementById('btnLangToggle').textContent = d.langBtn;
   document.getElementById('btnQuizShort').textContent = d.quizShortcut;
-  document.getElementById('btnResetCam').textContent = d.resetCam;
   document.getElementById('assumptionsBar').textContent = d.assumptions;
+
+  document.getElementById('btnToggleHud').textContent = d.toggleHud;
+  document.getElementById('btnToggleChain').textContent = d.toggleChain;
+  document.getElementById('hudTitle').textContent = d.hudTitle;
+  document.getElementById('chainPopTitle').textContent = d.toggleChain;
 
   document.querySelectorAll('[data-lens]').forEach((b) => {
     b.textContent = d.lenses[b.dataset.lens];
     b.classList.toggle('active', b.dataset.lens === appState.activeLens);
   });
-  document.querySelectorAll('[data-view]').forEach((b) => {
-    b.textContent = d.views[b.dataset.view];
+
+  // Dock Row 1: 1-8 numbered stations + far-right Overview
+  const dockStations = document.getElementById('dockStations');
+  dockStations.innerHTML = '';
+  STATIONS.forEach((s, idx) => {
+    const b = document.createElement('button');
+    b.className = 'dock-pill';
+    b.dataset.stidDock = s.id;
+    b.innerHTML = `<span class="key-badge" style="box-shadow: inset 0 0 0 1px ${s.col}88;">${idx + 1}</span><span>${s[appState.lang].title}</span>`;
+    b.addEventListener('click', () => selectStation(s.id));
+    dockStations.appendChild(b);
   });
 
-  document.getElementById('tabBtnLab').textContent = d.tabs.lab;
+  const ovBtn = document.createElement('button');
+  ovBtn.className = 'dock-pill overview';
+  ovBtn.dataset.dockOverview = 'cosmos';
+  ovBtn.innerHTML = `<span class="key-badge">✦</span><span>${d.overviewBtn}</span>`;
+  ovBtn.addEventListener('click', () => setViewMode('cosmos'));
+  dockStations.appendChild(ovBtn);
+
+  // Dock Row 2 labels (A-F)
+  document.querySelectorAll('[data-dock-view]').forEach((b) => {
+    const key = b.dataset.dockView;
+    const lblEl = b.querySelector('.lbl');
+    if (lblEl && d.dockViews[key]) lblEl.textContent = d.dockViews[key];
+  });
+
+  // Row 5 playback labels
+  document.getElementById('btnSlowMo').textContent = d.playback.slow;
+  document.getElementById('btnReplay').textContent = d.playback.replay;
+
+  // Drawer tabs & panels
   document.getElementById('tabBtnRoutes').textContent = d.tabs.routes;
   document.getElementById('tabBtnDse').textContent = d.tabs.dse;
   document.getElementById('tabBtnQuiz').textContent = d.tabs.quiz;
-
-  document.getElementById('hudTitle').textContent = d.hudTitle;
-  document.getElementById('secStationsTitle').textContent = d.stationListTitle;
-  document.getElementById('secSlidersTitle').textContent = d.slidersTitle;
-  document.getElementById('secSnapsTitle').textContent = d.snapsTitle;
-  document.getElementById('secExamTitle').textContent = d.examTitle;
   document.getElementById('secRoutesTitle').textContent = d.routesTitle;
   document.getElementById('secLpTitle').textContent = d.lpTitle;
   document.getElementById('secLpBody').textContent = d.lpBody;
-  document.getElementById('btnLaunchLp').textContent = appState.lang === 'zh' ? '⚡ 跳去序幕實時開 LP 可行域' : '⚡ Open LP Region in Prologue';
+  document.getElementById('btnLaunchLp').textContent = appState.lang === 'zh' ? '⚡ 跳去站點 1 實時開 LP 可行域' : '⚡ Open LP Region in Station 1';
   document.getElementById('secDseTitle').textContent = d.dseTableTitle;
   document.getElementById('secGlossaryTitle').textContent = d.glossaryTitle;
   document.getElementById('lblQuizSync').textContent = d.quizSyncLbl;
@@ -229,45 +368,7 @@ function buildStaticUI() {
   document.getElementById('btnQuizDemo').textContent = d.quizDemo;
   document.getElementById('btnQuizNext').textContent = d.quizNext;
 
-  // Station Grid
-  const stGrid = document.getElementById('stationGrid');
-  stGrid.innerHTML = '';
-  STATIONS.forEach((s) => {
-    const b = document.createElement('button');
-    b.className = 'st-btn';
-    b.dataset.stid = s.id;
-    b.innerHTML = `<div class="meta"><span>${s.num}</span><span>${s.form}</span></div><div class="name">${s[appState.lang].title}</div>`;
-    b.addEventListener('click', () => {
-      appState.stationId = s.id;
-      appState.viewMode = s.id === 's7' ? 'centres' : 'station';
-      appState.selectedPin = null;
-      appState.examHighlight = null;
-      rebuildSliders();
-      targetCameraForView();
-      syncSceneAndUI();
-    });
-    stGrid.appendChild(b);
-  });
-
-  // Exam Modes
-  const exList = document.getElementById('examPresetList');
-  exList.innerHTML = '';
-  EXAM_MODES.forEach((ex) => {
-    const b = document.createElement('button');
-    b.dataset.exid = ex.id;
-    b.style.textAlign = 'left';
-    b.textContent = ex[appState.lang];
-    b.addEventListener('click', () => {
-      appState.activeExamId = ex.id;
-      appState.examHighlight = ex.stations;
-      appState.viewMode = 'exam';
-      targetCameraForView();
-      syncSceneAndUI();
-    });
-    exList.appendChild(b);
-  });
-
-  // Routes R1-R4
+  // Routes R1-R4 inside Drawer
   const rList = document.getElementById('routesList');
   rList.innerHTML = '';
   ROUTES.forEach((r) => {
@@ -281,9 +382,9 @@ function buildStaticUI() {
       <button class="gold" style="margin-top:4px;">${appState.lang === 'zh' ? '▶ 即時於 3D 實驗室打開此路線' : '▶ Launch Route in 3D Lab'}</button>
     `;
     card.querySelector('button').addEventListener('click', () => {
-      Object.assign(appState, r.applyState, { examHighlight: null });
-      setTab('lab');
+      Object.assign(appState, r.applyState, { examHighlight: null, drawerOpen: false, activeExamId: null });
       rebuildSliders();
+      rebuildDockSnaps();
       targetCameraForView();
       syncSceneAndUI();
     });
@@ -318,6 +419,7 @@ function buildStaticUI() {
   });
 
   rebuildSliders();
+  rebuildDockSnaps();
   renderQuiz();
 }
 
@@ -326,15 +428,33 @@ function syncSceneAndUI() {
   scene3d.rebuild(appState, solved);
   const d = UI_TEXT[appState.lang];
   const st = activeStationObj();
+  const isCosmos = appState.viewMode === 'cosmos';
+  const isSpecial = isCosmos || appState.viewMode === 'exam' || appState.viewMode === 'evolution';
 
-  // View pills
-  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === appState.viewMode));
+  // Header Lenses
   document.querySelectorAll('[data-lens]').forEach((b) => b.classList.toggle('active', b.dataset.lens === appState.activeLens));
-  document.querySelectorAll('[data-stid]').forEach((b) => b.classList.toggle('active', b.dataset.stid === appState.stationId && appState.viewMode !== 'cosmos'));
-  document.getElementById('examModeBox').classList.toggle('hidden', appState.viewMode !== 'exam');
-  document.querySelectorAll('[data-exid]').forEach((b) => b.classList.toggle('active', b.dataset.exid === appState.activeExamId));
 
-  // Sliders readouts
+  // Dock Row 1: 1-8 + Overview
+  document.querySelectorAll('[data-stid-dock]').forEach((b) => {
+    b.classList.toggle('active', !isCosmos && appState.viewMode !== 'exam' && appState.viewMode !== 'evolution' && b.dataset.stidDock === appState.stationId);
+  });
+  const ovBtn = document.querySelector('[data-dock-overview]');
+  if (ovBtn) ovBtn.classList.toggle('active', isCosmos);
+
+  // Dock Row 2: A-F Views
+  document.querySelectorAll('[data-dock-view]').forEach((b) => {
+    const key = b.dataset.dockView;
+    let on = false;
+    if (key === 'dim3d') on = appState.dimMode === '3d' && !isSpecial;
+    else if (key === 'dim2d') on = appState.dimMode === '2d' && !isSpecial;
+    else if (key === 'pins') on = appState.showPins;
+    else on = appState.viewMode === key;
+    b.classList.toggle('view-active', on);
+  });
+
+  // Dock Row 4: Horizontal Sliders visibility
+  const slWrap = document.getElementById('dynamicSliders');
+  slWrap.classList.toggle('hidden', isSpecial);
   for (const sp of st.sliders) {
     const el = document.getElementById(`val_${sp.key}`);
     if (el) el.textContent = Number(appState[sp.key]).toFixed(sp.step < 0.1 ? 2 : sp.step < 1 ? 2 : 0);
@@ -342,18 +462,30 @@ function syncSceneAndUI() {
     if (inp) inp.value = appState[sp.key];
   }
 
-  // Formula Telemetry HUD
+  // Row 5: Playback & Scrubber
+  document.getElementById('btnQuickPlay').textContent = appState.playing ? d.playback.pause : d.playback.play;
+  document.getElementById('btnSlowMo').classList.toggle('active', appState.slowMo);
+  const scr = document.getElementById('scrubberRange');
+  scr.value = String(Math.round(appState.scrubPct));
+  document.getElementById('scrubberVal').textContent = `${Math.round(appState.scrubPct)}%`;
+
+  // Scale Badge
+  document.getElementById('scaleBadgeText').textContent =
+    isCosmos || appState.viewMode === 'exam' ? d.scaleBadge.cosmos : appState.dimMode === '3d' || appState.viewMode === 'evolution' ? d.scaleBadge.station3d : d.scaleBadge.station2d;
+
+  // Top-right Collapsible Info Panels
   const hud = document.getElementById('hudFormula');
   hud.classList.toggle('hidden', !appState.showHud);
+  document.getElementById('btnToggleHud').classList.toggle('active', appState.showHud);
   const badge = document.getElementById('hudSyllabusBadge');
   badge.textContent = st.form;
   badge.classList.toggle('nf', st.nf);
 
-  if (appState.viewMode === 'cosmos' || appState.viewMode === 'exam') {
+  if (isCosmos || appState.viewMode === 'exam') {
     document.getElementById('hudEq').textContent =
       appState.lang === 'zh' ? '北斗七星指極星圖：序幕搖光出發 → 指極星直指北極四心' : 'Big Dipper + Polaris Map: Alkaid (Prologue) → Pointer Stars → Polaris (4 Centres)';
     document.getElementById('hudSub').textContent =
-      appState.lang === 'zh' ? '點擊星圖中任意恆星站點，即刻俯衝進入專屬互動實驗！' : 'Click any constellation star to dive into its live 3D/2D lab!';
+      appState.lang === 'zh' ? '點擊星圖中任意恆星站點或底部 1–8，即刻進入專屬互動實驗！' : 'Click any constellation star or bottom 1–8 to dive into its 3D/2D lab!';
     document.getElementById('hudTrap').textContent = d.tipFloat;
   } else if (appState.viewMode === 'evolution') {
     document.getElementById('hudEq').textContent = 'Degree 1 (y=x+1)  →  Degree 2 (y=ax²)  →  Circle (x²+y²=r²)';
@@ -366,15 +498,9 @@ function syncSceneAndUI() {
     document.getElementById('hudTrap').textContent = st[appState.lang].trap;
   }
 
-  // Quick Buttons
-  document.getElementById('btnQuickPlay').textContent = appState.playing ? d.quick.pause : d.quick.play;
-  document.getElementById('btnQuickDim').textContent = appState.dimMode === '2d' ? d.quick.dim3d : d.quick.dim2d;
-  document.getElementById('btnQuickTrap').textContent = d.quick.trap;
-  document.getElementById('btnQuickTrap').classList.toggle('active', appState.showTrap);
-  document.getElementById('btnQuickHud').textContent = d.quick.hudToggle;
-  document.getElementById('btnQuickHud').classList.toggle('active', appState.showHud);
-
-  // Chain Bar
+  // Chain Popover
+  document.getElementById('chainPopover').classList.toggle('hidden', !appState.showChain);
+  document.getElementById('btnToggleChain').classList.toggle('active', appState.showChain);
   document.querySelectorAll('.chain-step').forEach((b, idx) => b.classList.toggle('active', idx === appState.chainIdx));
   const cn = document.getElementById('chainNote');
   if (appState.chainIdx >= 0) {
@@ -394,12 +520,17 @@ function syncSceneAndUI() {
   } else {
     pop.classList.add('hidden');
   }
+
+  // Side Drawer
+  document.getElementById('sideDrawer').classList.toggle('hidden', !appState.drawerOpen);
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === appState.activeTab));
+  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `panel-${appState.activeTab}`));
 }
 
 let lastOverlaySig = '';
 function renderOverlay() {
   const proj = scene3d.getProjectedOverlay();
-  const sig = `${appState.viewMode}_${appState.stationId}_${appState.activeLens}_${appState.examHighlight?.join(',') || ''}_${appState.lang}_${proj.labels.length}_${proj.pins.length}`;
+  const sig = `${appState.viewMode}_${appState.stationId}_${appState.activeLens}_${appState.examHighlight?.join(',') || ''}_${appState.lang}_${appState.showPins}_${proj.labels.length}_${proj.pins.length}`;
   if (sig !== lastOverlaySig) {
     lastOverlaySig = sig;
     overlayLayer.innerHTML = '';
@@ -411,14 +542,7 @@ function renderOverlay() {
       btn.dataset.stidCard = s.id;
       btn.style.borderColor = meta.col;
       btn.innerHTML = `<div class="st-num" style="color:${meta.col};">${meta.num} · ${meta.form}</div><div class="st-title">${meta[appState.lang].title}</div><div class="st-star">${meta.starName[appState.lang]}</div>`;
-      btn.addEventListener('click', () => {
-        appState.stationId = meta.id;
-        appState.viewMode = meta.id === 's7' ? 'centres' : 'station';
-        appState.selectedPin = null;
-        rebuildSliders();
-        targetCameraForView();
-        syncSceneAndUI();
-      });
+      btn.addEventListener('click', () => selectStation(meta.id));
       overlayLayer.appendChild(btn);
     }
 
@@ -440,6 +564,7 @@ function renderOverlay() {
         e.stopPropagation();
         appState.selectedPin = appState.selectedPin === p.id ? null : p.id;
         if (p.kind === 'trap') appState.showTrap = true;
+        rebuildDockSnaps();
         syncSceneAndUI();
       });
       overlayLayer.appendChild(b);
@@ -465,7 +590,7 @@ function renderOverlay() {
   for (const p of proj.pins) {
     const el = overlayLayer.querySelector(`[data-pin-key="${p.id}"]`);
     if (el) {
-      el.style.display = p.visible ? 'flex' : 'none';
+      el.style.display = appState.showPins && p.visible ? 'flex' : 'none';
       el.style.left = `${p.x.toFixed(1)}px`;
       el.style.top = `${p.y.toFixed(1)}px`;
     }
@@ -474,18 +599,21 @@ function renderOverlay() {
 
 function setTab(tab) {
   appState.activeTab = tab;
-  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `panel-${tab}`));
+  appState.drawerOpen = true;
+  syncSceneAndUI();
 }
 
 function setViewMode(vm) {
   appState.viewMode = vm;
+  appState.playing = false;
   if (vm === 'coordBox') {
     appState.stationId = 's4';
     appState.examHighlight = null;
+    appState.activeExamId = null;
   } else if (vm === 'centres') {
     appState.stationId = 's7';
     appState.examHighlight = null;
+    appState.activeExamId = null;
   } else if (vm === 'exam' && !appState.examHighlight) {
     appState.activeExamId = EXAM_MODES[0].id;
     appState.examHighlight = EXAM_MODES[0].stations;
@@ -494,6 +622,7 @@ function setViewMode(vm) {
     appState.activeExamId = null;
   }
   rebuildSliders();
+  rebuildDockSnaps();
   targetCameraForView();
   syncSceneAndUI();
 }
@@ -522,6 +651,7 @@ function renderQuiz() {
         Object.assign(appState, qObj.setup, { examHighlight: null });
         if (idx !== qObj.ans) appState.showTrap = true;
         rebuildSliders();
+        rebuildDockSnaps();
         targetCameraForView();
         syncSceneAndUI();
       }
@@ -539,20 +669,24 @@ function renderQuiz() {
   }
 }
 
-// Wire Events
+// Wire Header & Top-right Toggles
 document.querySelectorAll('[data-lens]').forEach((b) =>
   b.addEventListener('click', () => {
     appState.activeLens = b.dataset.lens;
     appState.viewMode = 'cosmos';
     appState.examHighlight = null;
+    appState.activeExamId = null;
+    rebuildDockSnaps();
     targetCameraForView();
     syncSceneAndUI();
   })
 );
-document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.view)));
-document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+document.getElementById('btnGuideDrawer').addEventListener('click', () => setTab('routes'));
 document.getElementById('btnQuizShort').addEventListener('click', () => setTab('quiz'));
-document.getElementById('btnResetCam').addEventListener('click', () => targetCameraForView());
+document.getElementById('btnCloseDrawer').addEventListener('click', () => {
+  appState.drawerOpen = false;
+  syncSceneAndUI();
+});
 document.getElementById('btnLangToggle').addEventListener('click', () => {
   appState.lang = appState.lang === 'zh' ? 'en' : 'zh';
   try {
@@ -564,42 +698,90 @@ document.getElementById('btnLangToggle').addEventListener('click', () => {
   syncSceneAndUI();
 });
 
-document.getElementById('btnQuickPlay').addEventListener('click', () => {
-  if (appState.viewMode === 'cosmos' || appState.viewMode === 'exam' || appState.viewMode === 'evolution') {
-    appState.stationId = 's4';
-    appState.viewMode = 'station';
-    rebuildSliders();
-    targetCameraForView();
-  }
-  appState.playing = !appState.playing;
-  syncSceneAndUI();
-});
-document.getElementById('btnQuickDim').addEventListener('click', () => {
-  appState.dimMode = appState.dimMode === '2d' ? '3d' : '2d';
-  if (appState.viewMode === 'cosmos') appState.viewMode = 'station';
-  targetCameraForView();
-  syncSceneAndUI();
-});
-document.getElementById('btnQuickTrap').addEventListener('click', () => {
-  appState.showTrap = !appState.showTrap;
-  syncSceneAndUI();
-});
-document.getElementById('btnQuickHud').addEventListener('click', () => {
+document.getElementById('btnToggleHud').addEventListener('click', () => {
   appState.showHud = !appState.showHud;
+  syncSceneAndUI();
+});
+document.getElementById('btnCloseHud').addEventListener('click', () => {
+  appState.showHud = false;
+  syncSceneAndUI();
+});
+document.getElementById('btnToggleChain').addEventListener('click', () => {
+  appState.showChain = !appState.showChain;
+  syncSceneAndUI();
+});
+document.getElementById('btnCloseChain').addEventListener('click', () => {
+  appState.showChain = false;
   syncSceneAndUI();
 });
 document.getElementById('btnClosePin').addEventListener('click', () => {
   appState.selectedPin = null;
   syncSceneAndUI();
 });
+
+// Wire Dock Row 2 (A-F Views & Modes)
+document.querySelectorAll('[data-dock-view]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const key = b.dataset.dockView;
+    if (key === 'dim3d' || key === 'dim2d') {
+      appState.dimMode = key === 'dim3d' ? '3d' : '2d';
+      if (['cosmos', 'exam', 'evolution'].includes(appState.viewMode)) {
+        appState.viewMode = appState.stationId === 's7' ? 'centres' : 'station';
+      }
+      rebuildSliders();
+      rebuildDockSnaps();
+      targetCameraForView();
+      syncSceneAndUI();
+    } else if (key === 'pins') {
+      appState.showPins = !appState.showPins;
+      syncSceneAndUI();
+    } else {
+      setViewMode(key);
+    }
+  })
+);
+
+// Wire Dock Row 5 (Playback & Scrubber)
+document.getElementById('btnQuickPlay').addEventListener('click', () => {
+  if (appState.viewMode === 'cosmos' || appState.viewMode === 'exam' || appState.viewMode === 'evolution') {
+    appState.stationId = 's4';
+    appState.viewMode = 'station';
+    rebuildSliders();
+    rebuildDockSnaps();
+    targetCameraForView();
+  }
+  appState.playing = !appState.playing;
+  syncSceneAndUI();
+});
+document.getElementById('btnSlowMo').addEventListener('click', () => {
+  appState.slowMo = !appState.slowMo;
+  syncSceneAndUI();
+});
+document.getElementById('btnReplay').addEventListener('click', () => {
+  appState.playing = false;
+  appState.scrubPct = 0;
+  applyScrubPhase(0);
+  targetCameraForView();
+  syncSceneAndUI();
+});
+document.getElementById('scrubberRange').addEventListener('input', (e) => {
+  appState.playing = false;
+  appState.scrubPct = Number(e.target.value);
+  applyScrubPhase(appState.scrubPct / 100);
+  syncSceneAndUI();
+});
+
+// Wire Drawer Tabs, LP Shortcut & Quiz Buttons
+document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
 document.getElementById('btnLaunchLp').addEventListener('click', () => {
   appState.stationId = 'prologue';
   appState.viewMode = 'station';
+  appState.drawerOpen = false;
   applySnap('sim_lp');
-  setTab('lab');
+  rebuildDockSnaps();
   targetCameraForView();
+  syncSceneAndUI();
 });
-
 document.getElementById('chkQuizSync').addEventListener('change', (e) => {
   appState.quizSync = e.target.checked;
 });
@@ -608,6 +790,7 @@ document.getElementById('btnQuizPrev').addEventListener('click', () => {
   if (appState.quizSync) {
     Object.assign(appState, QUIZ_BANK[appState.quizIndex].setup, { showTrap: false, examHighlight: null });
     rebuildSliders();
+    rebuildDockSnaps();
     targetCameraForView();
     syncSceneAndUI();
   }
@@ -618,6 +801,7 @@ document.getElementById('btnQuizNext').addEventListener('click', () => {
   if (appState.quizSync) {
     Object.assign(appState, QUIZ_BANK[appState.quizIndex].setup, { showTrap: false, examHighlight: null });
     rebuildSliders();
+    rebuildDockSnaps();
     targetCameraForView();
     syncSceneAndUI();
   }
@@ -626,15 +810,16 @@ document.getElementById('btnQuizNext').addEventListener('click', () => {
 document.getElementById('btnQuizDemo').addEventListener('click', () => {
   Object.assign(appState, QUIZ_BANK[appState.quizIndex].setup, { showTrap: true, examHighlight: null });
   rebuildSliders();
+  rebuildDockSnaps();
   targetCameraForView();
   syncSceneAndUI();
 });
 
 // Resize
-let lastAspect = (viewport.clientWidth || 960) / Math.max(1, viewport.clientHeight || 680);
+let lastAspect = (viewport.clientWidth || 1280) / Math.max(1, viewport.clientHeight || 560);
 new ResizeObserver(() => {
-  const nw = viewport.clientWidth || 960;
-  const nh = viewport.clientHeight || 680;
+  const nw = viewport.clientWidth || 1280;
+  const nh = viewport.clientHeight || 560;
   scene3d.resize(nw, nh);
   const newAspect = nw / Math.max(1, nh);
   if ((appState.viewMode === 'cosmos' || appState.viewMode === 'exam') && Math.abs(newAspect - lastAspect) > 0.12) {
@@ -655,22 +840,24 @@ function animate(now) {
   lastNow = now;
 
   if (appState.playing) {
-    appState.animT += dt;
+    const rate = appState.slowMo ? 0.5 : 1.0;
+    appState.animT += dt * rate;
+    appState.scrubPct = (appState.scrubPct + dt * rate * 22) % 100;
+    const u = 0.5 - 0.5 * Math.cos(appState.animT * 1.4);
     if (appState.stationId === 's4') {
-      appState.logMorph = 0.5 - 0.5 * Math.cos(appState.animT * 1.4);
-      syncSceneAndUI();
+      appState.logMorph = u;
     } else if (appState.stationId === 's5') {
       appState.trailU = (appState.animT * 0.35) % 1.0;
-      syncSceneAndUI();
     } else if (appState.stationId === 's7') {
-      const u = 0.5 - 0.5 * Math.cos(appState.animT * 1.1);
-      appState.triCx = -2.8 * u + 2.0 * (1 - u);
-      appState.triCy = 5.8 * u + 7.8 * (1 - u);
-      syncSceneAndUI();
+      const k = 0.5 - 0.5 * Math.cos(appState.animT * 1.1);
+      appState.triCx = -2.8 * k + 2.0 * (1 - k);
+      appState.triCy = 5.8 * k + 7.8 * (1 - k);
     } else if (appState.stationId === 's6') {
       appState.cirC = 1 + (0.5 - 0.5 * Math.cos(appState.animT * 1.2)) * (5 * Math.SQRT2 - 1);
-      syncSceneAndUI();
+    } else {
+      applyScrubPhase(appState.scrubPct / 100);
     }
+    syncSceneAndUI();
   }
 
   if (camTween) {

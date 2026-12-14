@@ -1,9 +1,13 @@
 export const UI_TEXT = {
   zh: {
-    brand: 'Uni+ 薈進教育｜HKDSE 數學知識地圖 3D 實驗室',
-    langBtn: 'EN (EMI)',
+    brand: 'HKDSE 數學知識地圖 · 3D 北斗實驗室',
+    langBtn: 'English',
     quizShortcut: '🎯 DSE 小測',
+    guideBtn: '📖 導覽 / 一題多路',
     resetCam: '↺ 重設鏡頭',
+    toggleHud: '📊 實時公式卡',
+    toggleChain: '🧭 解題五步鏈',
+    overviewBtn: '🔭 總覽',
     assumptions: 'HKDSE Compulsory Part（不包矩陣/逆矩陣）· 數值依考評局標準取 3 位有效數字 (3 sig. fig.) · 實時 3D HDR 光學渲染',
     lenses: {
       all: '🌌 全部星圖',
@@ -17,6 +21,25 @@ export const UI_TEXT = {
       coordBox: '🧭 換座標工具箱',
       centres: '👑 四心解剖特寫',
       exam: '🎓 考試模式',
+    },
+    dockViews: {
+      dim3d: '3D 立體視角',
+      dim2d: '2D 考卷正視',
+      pins: '3D 考點標籤',
+      evolution: '一條線的世界',
+      coordBox: '換座標工具箱',
+      exam: '考試模式',
+    },
+    playback: {
+      play: '▶ 播放',
+      pause: '⏸ 暫停',
+      slow: '0.5x 慢速',
+      replay: '↺ 重設',
+    },
+    scaleBadge: {
+      cosmos: '🌌 北斗七星 ＋ 北極星 · 拖曳可旋轉 3D',
+      station2d: '📐 2D 考卷正視 · 1 格 = 1 單位',
+      station3d: '🧭 3D 立體視角 · 拖曳旋轉 / 滾輪縮放',
     },
     tabs: {
       lab: '🧭 站點與實驗',
@@ -58,10 +81,14 @@ export const UI_TEXT = {
     tipFloat: '拖曳可旋轉 3D｜滾輪縮放｜點擊發光圓點睇 DSE 陷阱與評分要點！',
   },
   en: {
-    brand: 'Uni+ Education｜HKDSE Maths Knowledge Map 3D Lab',
+    brand: 'HKDSE Maths Knowledge Map · 3D Big Dipper Lab',
     langBtn: '繁體中文',
     quizShortcut: '🎯 DSE Quiz',
+    guideBtn: '📖 Guide / Routes',
     resetCam: '↺ Reset View',
+    toggleHud: '📊 Formula Card',
+    toggleChain: '🧭 5-Step Chain',
+    overviewBtn: '🔭 Overview',
     assumptions: 'HKDSE Compulsory Part only (no matrices) · Values rounded to 3 sig. fig. per HKEAA · Real-time 3D HDR rendering',
     lenses: {
       all: '🌌 Full Map',
@@ -75,6 +102,25 @@ export const UI_TEXT = {
       coordBox: '🧭 Coord Toolbox',
       centres: '👑 4-Centre Anatomy',
       exam: '🎓 Exam Mode',
+    },
+    dockViews: {
+      dim3d: '3D Orbit View',
+      dim2d: '2D Exam View',
+      pins: '3D Exam Pins',
+      evolution: 'Line Evolution',
+      coordBox: 'Coord Toolbox',
+      exam: 'Exam Mode',
+    },
+    playback: {
+      play: '▶ Play',
+      pause: '⏸ Pause',
+      slow: '0.5x Slow',
+      replay: '↺ Reset',
+    },
+    scaleBadge: {
+      cosmos: '🌌 Big Dipper + Polaris · Drag to Orbit',
+      station2d: '📐 2D Exam View · 1 Grid = 1 Unit',
+      station3d: '🧭 3D Orbit View · Drag / Scroll',
     },
     tabs: {
       lab: '🧭 Stations & Lab',
