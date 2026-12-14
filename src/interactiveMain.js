@@ -84,7 +84,7 @@ const overlayLayer = document.getElementById('overlayLayer');
 const scene3d = new InteractiveMathMap3D(canvas3d, {
   width: viewport.clientWidth || 1280,
   height: viewport.clientHeight || 560,
-  bloomStrength: 1.12,
+  bloomStrength: 0.78,
 });
 
 const controls = new OrbitControls(scene3d.camera, canvas3d);
@@ -612,6 +612,7 @@ function renderOverlay() {
       el.className = 'lbl-3d';
       el.dataset.lblIdx = String(i);
       el.style.color = l.color;
+      el.style.borderColor = l.color.startsWith('#') && l.color.length === 7 ? `${l.color}88` : l.color;
       el.textContent = l.text;
       overlayLayer.appendChild(el);
     });
