@@ -51,11 +51,11 @@ export const PAST_PAPER_SLOTS = [
   {
     id: 's5',
     paperTags: ['P1B (NF)', 'P2B (NF)'],
-    typesZh: '等距點⇒垂直平分線；PA⊥PB⇒直徑圓；兩相交線等距⇒一對垂直角平分線；結合圓方程題',
-    typesEn: 'PA=PB ⇒ perp. bisector; PA⊥PB ⇒ circle on diameter AB; equidistant from intersecting lines ⇒ 2 angle bisectors',
-    linksZh: '直線 (s1)、圓方程 (s6)、四心 (s7)',
-    linksEn: 'Straight Line (s1), Circle (s6), Centres (s7)',
-    verifiedRefs: '待核對 HKEAA 年份／題號（請依官方試題補充）',
+    typesZh: 'SM16 完整 6 類：①圓(PA=r / ∠APB=90°)；②一對平行線(距單線=d)；③平行線中線；④垂直平分線(PA=PB)；⑤角平分線；⑥拋物線(焦點＋準線，校內常考)',
+    typesEn: 'SM16 6 Locus Types: 1) Circle; 2) Pair of // lines; 3) Mid-line of // lines; 4) Perp. bisector; 5) Angle bisector; 6) Parabola',
+    linksZh: '直線 (1)、圓方程 (7)、四心 (8)、二次頂點 (3)',
+    linksEn: 'Straight Line (1), Circle (7), Centres (8), Vertex (3)',
+    verifiedRefs: '已核對 (SM16)：2012 P2 Q24 (72%)、2014 P2 Q24 (65%)、2015 P2 Q24 (73%)、2018 P2 Q25 (41%)、2019 P2 Q26 (68%)、2019 P1 Q17、2020 P2 Q25 (70%)、2021 P2 Q25 (36%)、2023 P2 Q26 (40%)、2025 P2 Q25、2012 P1 Q14',
   },
   {
     id: 's6',

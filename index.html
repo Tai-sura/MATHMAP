@@ -446,6 +446,182 @@
     .dse-table th { color: #7dd3fc; }
     .pp-tag { color: #fbbf24; font-weight: 700; display: block; margin-top: 2px; }
 
+    /* P0/P1/P2 Verify Banner, Story Bar, Mini-Challenge, Stamps & Quiz Hints */
+    .vp-verify {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      z-index: 14;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      max-width: min(560px, calc(100% - 240px));
+      background: rgba(6, 14, 30, 0.90);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      border-radius: 10px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #a7f3d0;
+      pointer-events: none;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+    .vp-verify.warn { border-color: rgba(251, 191, 36, 0.65); color: #fde68a; }
+    .vp-verify .err-pill {
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      border-radius: 6px;
+      padding: 1px 6px;
+      font-size: 10.8px;
+      color: #6ee7b7;
+    }
+
+    .mini-challenge {
+      background: rgba(8, 15, 32, 0.94);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      border-radius: 12px;
+      padding: 10px 12px;
+      pointer-events: auto;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    }
+    .mini-challenge h4 { font-size: 12px; color: #fde68a; }
+    .mini-sub { font-size: 11px; color: #cbd5e1; margin-top: 3px; line-height: 1.4; }
+    .mini-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+    .mini-chips button { font-size: 11px; padding: 4px 8px; border-radius: 7px; }
+    .mini-chips button.picked { border-color: var(--gold); background: rgba(251, 191, 36, 0.22); color: #fef3c7; }
+    .mini-seq {
+      margin-top: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: rgba(4, 9, 20, 0.78);
+      border: 1px dashed rgba(148, 163, 184, 0.32);
+      font-size: 11px;
+      color: #e2e8f0;
+      min-height: 24px;
+    }
+    .mini-result {
+      margin-top: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      line-height: 1.4;
+      background: rgba(16, 185, 129, 0.16);
+      border-left: 3px solid var(--emerald);
+      color: #a7f3d0;
+    }
+    .mini-result.fail { background: rgba(244, 63, 94, 0.16); border-left-color: var(--crimson); color: #fecdd3; }
+    .match-grid { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+    .match-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 25, 48, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+      padding: 4px 7px;
+      font-size: 11px;
+    }
+    .match-opts { display: flex; gap: 3px; flex-shrink: 0; }
+    .match-opts button { padding: 2px 7px; font-size: 10.5px; border-radius: 6px; }
+    .match-opts button.ok { background: rgba(16, 185, 129, 0.28); border-color: var(--emerald); color: #a7f3d0; }
+    .match-opts button.bad { background: rgba(244, 63, 94, 0.26); border-color: var(--crimson); color: #fecdd3; }
+
+    .story-bar {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(760px, calc(100% - 24px));
+      z-index: 15;
+      background: rgba(6, 12, 26, 0.94);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      border-radius: 13px;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+    .story-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .story-step-pill {
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 10.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .story-sub { font-size: 12.2px; color: #f8fafc; font-weight: 700; line-height: 1.45; }
+    .story-goal-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 11.2px;
+      color: #fde68a;
+    }
+    .story-goal-row.done {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+    .story-try-badge {
+      background: rgba(251, 191, 36, 0.25);
+      color: #fef3c7;
+      border-radius: 6px;
+      padding: 1px 6px;
+      font-weight: 800;
+      font-size: 10.5px;
+    }
+    .story-goal-row.done .story-try-badge { background: rgba(16, 185, 129, 0.30); color: #d1fae5; }
+    .story-nav { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+    .story-nav button { font-size: 11px; padding: 3px 10px; }
+    .story-nav button:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .dock-pill .done-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 6px var(--emerald);
+      flex-shrink: 0;
+    }
+    button.story-active { border-color: var(--gold); background: rgba(251, 191, 36, 0.20); color: #fef3c7; }
+
+    .locus-tbl tr { cursor: pointer; }
+    .locus-tbl tr:hover { background: rgba(56, 189, 248, 0.10); }
+    .quiz-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .quiz-pct {
+      font-size: 10.8px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+      white-space: nowrap;
+    }
+    .quiz-hint {
+      font-size: 11.4px;
+      line-height: 1.45;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(251, 191, 36, 0.12);
+      border-left: 3px solid var(--gold);
+      color: #fde68a;
+    }
+
     .quiz-opt { text-align: left; padding: 8px 10px; font-size: 12px; width: 100%; }
     .quiz-opt.correct { background: rgba(16, 185, 129, 0.24); border-color: var(--emerald); color: #a7f3d0; }
     .quiz-opt.wrong { background: rgba(244, 63, 94, 0.24); border-color: var(--crimson); color: #fecdd3; }
@@ -459,6 +635,10 @@
       .vp-toggle-pill { padding: 4px 8px; font-size: 10.5px; }
       .vp-float-stack { top: 40px; right: 8px; width: calc(100% - 16px); }
       .vp-scale-badge { display: none; }
+      .vp-verify { top: 40px; left: 8px; right: 8px; max-width: calc(100% - 16px); font-size: 10.3px; padding: 4px 8px; }
+      .story-bar { bottom: 6px; padding: 6px 9px; gap: 4px; width: calc(100% - 16px); }
+      .story-sub { font-size: 11px; }
+      .story-goal-row { font-size: 10.3px; padding: 3px 6px; }
       #consoleDock { padding: 6px 8px 8px; gap: 5px; }
       .dock-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
       .dock-row::-webkit-scrollbar { display: none; }
@@ -504,6 +684,7 @@
       <button data-lens="graph"></button>
     </div>
     <div class="head-actions">
+      <button id="btnStoryMode"></button>
       <button id="btnGuideDrawer"></button>
       <button id="btnLangToggle"></button>
       <button id="btnQuizShort" class="gold"></button>
@@ -521,6 +702,8 @@
         <button id="btnToggleHud" class="vp-toggle-pill"></button>
         <button id="btnToggleChain" class="vp-toggle-pill"></button>
       </div>
+
+      <div class="vp-verify hidden" id="verifyBanner"></div>
 
       <div class="vp-float-stack">
         <div class="hud-formula hidden" id="hudFormula">
@@ -551,6 +734,25 @@
             <button id="btnClosePin" class="pop-close">✕</button>
           </div>
           <p id="pinPopBody"></p>
+        </div>
+
+        <div class="mini-challenge hidden" id="miniChallengeBox"></div>
+      </div>
+
+      <div class="story-bar hidden" id="storyBar">
+        <div class="story-top">
+          <span class="story-step-pill" id="storyStepTag"></span>
+          <div class="story-nav">
+            <button id="btnStoryPrev"></button>
+            <button id="btnStoryNext" class="gold"></button>
+            <button id="btnStoryClose" class="pop-close">✕</button>
+          </div>
+        </div>
+        <div class="story-sub" id="storySubText"></div>
+        <div class="story-goal-row hidden" id="storyGoalRow">
+          <span class="story-try-badge" id="storyTryTag"></span>
+          <span id="storyHintText" style="flex:1;"></span>
+          <button id="btnStorySkip" style="font-size:10.5px;padding:2px 7px;"></button>
         </div>
       </div>
 
@@ -613,6 +815,10 @@
 
         <!-- TAB 2: DSE MATRIX + GLOSSARY -->
         <div id="panel-dse" class="tab-panel hidden">
+          <div class="box" id="locusQuickBox">
+            <h3 id="secLocusTableTitle"></h3>
+            <table class="dse-table locus-tbl" id="locusDecisionTable"></table>
+          </div>
           <div class="box">
             <h3 id="secDseTitle"></h3>
             <table class="dse-table" id="dseMatrixTable"></table>
@@ -630,8 +836,15 @@
               <input type="checkbox" id="chkQuizSync" checked style="accent-color:#fbbf24;" />
               <span id="lblQuizSync"></span>
             </label>
-            <div id="quizMeta" style="font-size:12px;color:#38bdf8;font-weight:800;"></div>
+            <div class="quiz-meta-row">
+              <div id="quizMeta" style="font-size:12px;color:#38bdf8;font-weight:800;"></div>
+              <span id="quizPctBadge" class="quiz-pct"></span>
+            </div>
             <div id="quizQ" style="font-size:13px;font-weight:700;line-height:1.5;"></div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button id="btnQuizHint" style="font-size:11px;padding:3px 9px;"></button>
+            </div>
+            <div id="quizHintBox" class="quiz-hint hidden"></div>
             <div id="quizOpts" style="display:flex;flex-direction:column;gap:6px;"></div>
             <div id="quizFb" class="quiz-fb hidden"></div>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">

@@ -4,8 +4,10 @@ import { UI_TEXT, STATIONS, ROUTES, EXAM_MODES, PIN_INFO, GLOSSARY, QUIZ_BANK } 
 import { PAST_PAPER_SLOTS } from './pastPapers.js';
 import { solveStation } from './mathMapSolver.js';
 import { InteractiveMathMap3D } from './interactiveScene3d.js';
+import { LOCUS_DECISION_TABLE, ORDER_CHALLENGE_CARDS, evalTransformOrder, CENTRE_MATCH_DATA, STORY_BEATS } from './storyGuideData.js';
 
 const STORAGE_LANG_KEY = 'dse-mathmap-lang';
+const STORAGE_STAMPS_KEY = 'dse-mathmap-stamps';
 const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi'];
 
 function readLang() {
@@ -14,6 +16,23 @@ function readLang() {
     return v === 'en' || v === 'zh' ? v : 'zh';
   } catch {
     return 'zh';
+  }
+}
+
+function loadStamps() {
+  try {
+    const raw = localStorage.getItem(STORAGE_STAMPS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStamps(stamps) {
+  try {
+    localStorage.setItem(STORAGE_STAMPS_KEY, JSON.stringify(stamps));
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -49,29 +68,53 @@ const DEFAULT_STATE = {
   simC1: -1,
   simM2: -1,
   simC2: 5,
+  planMode: false,
   l2m: -0.5,
   l2c: 2,
   qa: 1,
   qh: 2,
   qk: -1,
   qLineD: -1,
+  gardenMode: false,
   trH: 2,
   trB: 1,
   trA: 1,
   trK: 0,
+  showOrderChallenge: false,
+  orderSeq: [],
+  orderSolved: false,
   logMorph: 1.0,
+  logAxisX: 'log',
+  logAxisY: 'log',
+  logFuncType: 'power',
   logN: 2.0,
   logK: 2,
   logBase: 2,
   locMode: 0,
+  locParam: 2.5,
+  s5Semi: false,
+  s5Branch: 1,
   trailU: 1.0,
   cirR: 5,
   cirC: 1,
+  triAx: 0,
+  triAy: 0,
+  triBx: 6,
+  triBy: 0,
   triCx: 0,
   triCy: 8,
+  centreFocus: 'all',
+  showCentreMatch: false,
+  centreMatches: {},
+  centreMatchSolved: false,
+  storyMode: false,
+  storyIdx: 0,
+  storySolved: false,
+  stamps: loadStamps(),
   quizIndex: 0,
   quizAnswers: {},
   quizSync: true,
+  quizHintShown: false,
 };
 
 const appState = { ...DEFAULT_STATE };
@@ -137,6 +180,31 @@ function activeStationObj() {
   return STATIONS.find((s) => s.id === appState.stationId) || STATIONS[0];
 }
 
+function markStamp(stationId) {
+  if (!stationId || stationId === 'cosmos') return;
+  if (!appState.stamps[stationId]) {
+    appState.stamps = { ...appState.stamps, [stationId]: true };
+    saveStamps(appState.stamps);
+    refreshDockStamps();
+  }
+}
+
+function refreshDockStamps() {
+  document.querySelectorAll('[data-stid-dock]').forEach((b) => {
+    const id = b.dataset.stidDock;
+    const existing = b.querySelector('.done-dot');
+    if (appState.stamps[id]) {
+      if (!existing) {
+        const dot = document.createElement('span');
+        dot.className = 'done-dot';
+        b.appendChild(dot);
+      }
+    } else if (existing) {
+      existing.remove();
+    }
+  });
+}
+
 function selectStation(stationId) {
   appState.stationId = stationId;
   appState.viewMode = stationId === 's7' ? 'centres' : 'station';
@@ -144,6 +212,10 @@ function selectStation(stationId) {
   appState.examHighlight = null;
   appState.activeExamId = null;
   appState.scrubPct = 0;
+  appState.planMode = false;
+  appState.gardenMode = false;
+  if (stationId !== 's3') appState.showOrderChallenge = false;
+  if (stationId !== 's7') appState.showCentreMatch = false;
   if (stationId === 's1') {
     appState.lineStage = 0;
     appState.lineProg = 1.0;
@@ -157,10 +229,11 @@ function selectStation(stationId) {
 
 function applySnap(snapId) {
   appState.playing = false;
-  if (snapId === 'sim_default') Object.assign(appState, { simM1: 2, simC1: -1, simM2: -1, simC2: 5, showLp: false });
-  else if (snapId === 'sim_parallel') Object.assign(appState, { simM1: 1.5, simC1: 2, simM2: 1.5, simC2: -2, showLp: false });
-  else if (snapId === 'sim_coincident') Object.assign(appState, { simM1: 1.5, simC1: 1, simM2: 1.5, simC2: 1, showLp: false });
-  else if (snapId === 'sim_lp') Object.assign(appState, { simM1: 1.5, simC1: 3, simM2: -1.25, simC2: 4, showLp: true });
+  if (snapId === 'sim_default') Object.assign(appState, { planMode: false, simM1: 2, simC1: -1, simM2: -1, simC2: 5, showLp: false });
+  else if (snapId === 'sim_plan') Object.assign(appState, { planMode: true, simM1: 1.0, simC1: 0, simM2: 0.6, simC2: 2, showLp: false });
+  else if (snapId === 'sim_parallel') Object.assign(appState, { planMode: false, simM1: 1.5, simC1: 2, simM2: 1.5, simC2: -2, showLp: false });
+  else if (snapId === 'sim_coincident') Object.assign(appState, { planMode: false, simM1: 1.5, simC1: 1, simM2: 1.5, simC2: 1, showLp: false });
+  else if (snapId === 'sim_lp') Object.assign(appState, { planMode: false, simM1: 1.5, simC1: 3, simM2: -1.25, simC2: 4, showLp: true });
   else if (snapId === 's1_stage0') Object.assign(appState, { lineStage: 0, lineProg: 1.0, p1x: 0, p1y: -1, showTrap: false, scrubPct: 15 });
   else if (snapId === 's1_stage1') Object.assign(appState, { lineStage: 1, lineProg: 1.0, p1x: 0, p1y: -1, p2x: 2, p2y: 3, showTrap: false, scrubPct: 50 });
   else if (snapId === 's1_stage2_perp' || snapId === 's1_perp') {
@@ -175,24 +248,45 @@ function applySnap(snapId) {
     const curM1 = Math.abs(dx) > 1e-4 ? dy / dx : 2;
     const curC1 = (appState.p1y ?? -1) - curM1 * (appState.p1x ?? 0);
     Object.assign(appState, { lineStage: 2, lineProg: 1.0, l2m: Number(curM1.toFixed(2)), l2c: Number((curC1 + 2.5).toFixed(2)), showTrap: false, scrubPct: 90 });
-  }
-  else if (snapId === 's2_r2') Object.assign(appState, { qa: 1, qh: 2, qk: -1, qLineD: -1 });
-  else if (snapId === 's2_tan') Object.assign(appState, { qa: 1, qh: 2, qk: -1, qLineD: -3.25 });
-  else if (snapId === 's3_left2') Object.assign(appState, { trH: 2, trB: 1, trA: 1, trK: 0, showTrap: true });
-  else if (snapId === 's3_squeeze') Object.assign(appState, { trH: 0, trB: 2, trA: 1, trK: 0, showTrap: false });
-  else if (snapId === 's3_reflectX') Object.assign(appState, { trH: 0, trB: 1, trA: -1, trK: 0, showTrap: false });
-  else if (snapId === 's4_r3') Object.assign(appState, { logMorph: 1, logN: 2, logK: 2, logBase: 2 });
-  else if (snapId === 's4_morph1') appState.logMorph = 1;
-  else if (snapId === 's4_morph0') appState.logMorph = 0;
-  else if (snapId === 's5_bisect') Object.assign(appState, { locMode: 0, trailU: 1.0, showTrap: false });
-  else if (snapId === 's5_twoLines') Object.assign(appState, { locMode: 2, trailU: 1.0, showTrap: true });
-  else if (snapId === 's5_perp') Object.assign(appState, { locMode: 3, trailU: 1.0, showTrap: false });
+  } else if (snapId === 's2_r2') Object.assign(appState, { gardenMode: false, qa: 1, qh: 2, qk: -1, qLineD: -1 });
+  else if (snapId === 's2_garden') Object.assign(appState, { gardenMode: true, qa: -0.5, qh: 3, qk: 4.5, qLineD: 1 });
+  else if (snapId === 's2_tan') Object.assign(appState, { gardenMode: false, qa: 1, qh: 2, qk: -1, qLineD: -3.25 });
+  else if (snapId === 's3_left2') Object.assign(appState, { trH: 2, trB: 1, trA: 1, trK: 0, showTrap: true, showOrderChallenge: false });
+  else if (snapId === 's3_squeeze') Object.assign(appState, { trH: 0, trB: 2, trA: 1, trK: 0, showTrap: false, showOrderChallenge: false });
+  else if (snapId === 's3_reflectX') Object.assign(appState, { trH: 0, trB: 1, trA: -1, trK: 0, showTrap: false, showOrderChallenge: false });
+  else if (snapId === 's3_order') Object.assign(appState, { showOrderChallenge: true, showTrap: false });
+  else if (snapId === 's4_toggleX') {
+    appState.logAxisX = appState.logAxisX === 'log' ? 'lin' : 'log';
+    appState.logMorph = appState.logAxisX === 'log' || appState.logAxisY === 'log' ? 1 : 0;
+  } else if (snapId === 's4_toggleY') {
+    appState.logAxisY = appState.logAxisY === 'log' ? 'lin' : 'log';
+    appState.logMorph = appState.logAxisX === 'log' || appState.logAxisY === 'log' ? 1 : 0;
+  } else if (snapId === 's4_power' || snapId === 's4_r3' || snapId === 's4_morph1') {
+    Object.assign(appState, { logFuncType: 'power', logAxisX: 'log', logAxisY: 'log', logMorph: 1, logN: 2, logK: 2, logBase: 2 });
+  } else if (snapId === 's4_exp') {
+    Object.assign(appState, { logFuncType: 'exp', logAxisX: 'lin', logAxisY: 'log', logMorph: 1, logN: 3, logK: 2, logBase: 2 });
+  } else if (snapId === 's4_morph0') {
+    Object.assign(appState, { logAxisX: 'lin', logAxisY: 'lin', logMorph: 0 });
+  } else if (snapId === 's5_t1_circle') Object.assign(appState, { locMode: 0, s5Semi: false, locParam: 2.5, trailU: 0.72, showTrap: false });
+  else if (snapId === 's5_t1_semi') Object.assign(appState, { locMode: 0, s5Semi: true, locParam: 2.5, trailU: 0.55, showTrap: false });
+  else if (snapId === 's5_t2_pair') Object.assign(appState, { locMode: 1, locParam: 2.2, trailU: 0.72, showTrap: false });
+  else if (snapId === 's5_t3_mid' || snapId === 's5_twoLines') Object.assign(appState, { locMode: 2, locParam: 2.4, trailU: 0.72, showTrap: snapId === 's5_twoLines' });
+  else if (snapId === 's5_t4_bisect' || snapId === 's5_perp') Object.assign(appState, { locMode: 3, trailU: 0.72, showTrap: false });
+  else if (snapId === 's5_t5_angle' || snapId === 's5_bisect') Object.assign(appState, { locMode: 4, trailU: 0.75, showTrap: true });
+  else if (snapId === 's5_t6_parab') Object.assign(appState, { locMode: 5, locParam: 1.8, trailU: 0.74, showTrap: false });
   else if (snapId === 's6_r4') Object.assign(appState, { cirR: 5, cirC: 1, showTrap: false });
   else if (snapId === 's6_tan') Object.assign(appState, { cirR: 5, cirC: Number((5 * Math.SQRT2).toFixed(2)), showTrap: false });
   else if (snapId === 's6_leadTrap') Object.assign(appState, { cirR: 4, cirC: 1, showTrap: true });
-  else if (snapId === 's7_r1') Object.assign(appState, { triCx: 0, triCy: 8, showTrap: false });
-  else if (snapId === 's7_acute') Object.assign(appState, { triCx: 2.5, triCy: 6.5, showTrap: false });
-  else if (snapId === 's7_obtuse') Object.assign(appState, { triCx: -2.6, triCy: 5.8, showTrap: true });
+  else if (snapId === 's7_focus_O') Object.assign(appState, { centreFocus: 'O', showCentreMatch: false });
+  else if (snapId === 's7_focus_I') Object.assign(appState, { centreFocus: 'I', showCentreMatch: false });
+  else if (snapId === 's7_focus_G') Object.assign(appState, { centreFocus: 'G', showCentreMatch: false });
+  else if (snapId === 's7_focus_H') Object.assign(appState, { centreFocus: 'H', showCentreMatch: false });
+  else if (snapId === 's7_focus_all' || snapId === 's7_r1') Object.assign(appState, { triAx: 0, triAy: 0, triBx: 6, triBy: 0, triCx: 0, triCy: 8, centreFocus: 'all', showTrap: false });
+  else if (snapId === 's7_acute') Object.assign(appState, { triAx: 0, triAy: 0, triBx: 6, triBy: 0, triCx: 2.5, triCy: 6.5, centreFocus: 'all', showTrap: false });
+  else if (snapId === 's7_obtuse') Object.assign(appState, { triAx: 0, triAy: 0, triBx: 6, triBy: 0, triCx: -2.6, triCy: 5.8, centreFocus: 'all', showTrap: true });
+  else if (snapId === 's7_match') Object.assign(appState, { showCentreMatch: true });
+
+  markStamp(appState.stationId);
   rebuildSliders();
   rebuildDockSnaps();
   syncSceneAndUI();
@@ -321,11 +415,33 @@ function rebuildDockSnaps() {
   const curSolved = solveStation(appState);
   st.snaps.forEach((sn, idx) => {
     const isStageOn =
-      appState.stationId === 's1' &&
-      ((sn.id === 's1_stage0' && appState.lineStage === 0) ||
-        (sn.id === 's1_stage1' && appState.lineStage === 1) ||
-        (sn.id === 's1_stage2_perp' && appState.lineStage === 2 && !curSolved.isPara) ||
-        (sn.id === 's1_stage2_para' && appState.lineStage === 2 && curSolved.isPara));
+      (appState.stationId === 's1' &&
+        ((sn.id === 's1_stage0' && appState.lineStage === 0) ||
+          (sn.id === 's1_stage1' && appState.lineStage === 1) ||
+          (sn.id === 's1_stage2_perp' && appState.lineStage === 2 && !curSolved.isPara) ||
+          (sn.id === 's1_stage2_para' && appState.lineStage === 2 && curSolved.isPara))) ||
+      (appState.stationId === 'prologue' && sn.id === 'sim_plan' && appState.planMode) ||
+      (appState.stationId === 's2' && sn.id === 's2_garden' && appState.gardenMode) ||
+      (appState.stationId === 's3' && sn.id === 's3_order' && appState.showOrderChallenge) ||
+      (appState.stationId === 's4' &&
+        ((sn.id === 's4_toggleX' && appState.logAxisX === 'log') ||
+          (sn.id === 's4_toggleY' && appState.logAxisY === 'log') ||
+          (sn.id === 's4_power' && appState.logFuncType === 'power' && appState.logAxisX === 'log' && appState.logAxisY === 'log') ||
+          (sn.id === 's4_exp' && appState.logFuncType === 'exp' && appState.logAxisX === 'lin' && appState.logAxisY === 'log'))) ||
+      (appState.stationId === 's5' &&
+        ((sn.id === 's5_t1_circle' && appState.locMode === 0) ||
+          (sn.id === 's5_t2_pair' && appState.locMode === 1) ||
+          (sn.id === 's5_t3_mid' && appState.locMode === 2) ||
+          (sn.id === 's5_t4_bisect' && appState.locMode === 3) ||
+          (sn.id === 's5_t5_angle' && appState.locMode === 4) ||
+          (sn.id === 's5_t6_parab' && appState.locMode === 5))) ||
+      (appState.stationId === 's7' &&
+        ((sn.id === 's7_focus_O' && appState.centreFocus === 'O') ||
+          (sn.id === 's7_focus_I' && appState.centreFocus === 'I') ||
+          (sn.id === 's7_focus_G' && appState.centreFocus === 'G') ||
+          (sn.id === 's7_focus_H' && appState.centreFocus === 'H') ||
+          (sn.id === 's7_focus_all' && appState.centreFocus === 'all' && !appState.showCentreMatch) ||
+          (sn.id === 's7_match' && appState.showCentreMatch)));
     const btn = document.createElement('button');
     btn.className = `dock-pill${isStageOn ? ' view-active' : ''}`;
     btn.dataset.snapId = sn.id;
@@ -349,6 +465,34 @@ function rebuildDockSnaps() {
       selectStation('prologue');
     });
     host.appendChild(linkBtn);
+  } else if (appState.stationId === 's5') {
+    const link7 = document.createElement('button');
+    link7.id = 'btnHandoffLocus7';
+    link7.className = 'dock-pill view-active';
+    link7.innerHTML = `<span class="key-badge">→8</span><span>${appState.lang === 'zh' ? '帶去四心：三線鎖外心 O' : 'Handoff to 4 Centres O'}</span>`;
+    link7.addEventListener('click', () => {
+      appState.centreFocus = 'O';
+      selectStation('s7');
+    });
+    host.appendChild(link7);
+    if (appState.locMode === 5) {
+      const link2 = document.createElement('button');
+      link2.className = 'dock-pill';
+      link2.innerHTML = `<span class="key-badge">→3</span><span>${appState.lang === 'zh' ? '用配方睇頂點' : 'Check Vertex in Stn 3'}</span>`;
+      link2.addEventListener('click', () => selectStation('s2'));
+      host.appendChild(link2);
+    }
+  } else if (appState.stationId === 's6') {
+    const linkSim = document.createElement('button');
+    linkSim.id = 'btnHandoffCircle2';
+    linkSim.className = 'dock-pill view-active';
+    linkSim.innerHTML = `<span class="key-badge">→2</span><span>${appState.lang === 'zh' ? '聯立代入實戰' : 'Subst. in Stn 2'}</span>`;
+    linkSim.addEventListener('click', () => {
+      appState.simM1 = 1;
+      appState.simC1 = Number((appState.cirC ?? 1).toFixed(2));
+      selectStation('prologue');
+    });
+    host.appendChild(linkSim);
   }
 
   const trapBtn = document.createElement('button');
@@ -367,10 +511,18 @@ function buildStaticUI() {
   const d = UI_TEXT[appState.lang];
   document.documentElement.lang = appState.lang === 'zh' ? 'zh-HK' : 'en';
   document.getElementById('brandTitle').textContent = d.brand;
+  document.getElementById('btnStoryMode').textContent = d.storyBtn;
+  document.getElementById('btnStoryMode').classList.toggle('story-active', appState.storyMode);
   document.getElementById('btnGuideDrawer').textContent = d.guideBtn;
   document.getElementById('btnLangToggle').textContent = d.langBtn;
   document.getElementById('btnQuizShort').textContent = d.quizShortcut;
   document.getElementById('assumptionsBar').textContent = d.assumptions;
+  document.getElementById('secLocusTableTitle').textContent = d.locusTableTitle;
+  document.getElementById('btnQuizHint').textContent = d.quizHintBtn;
+  document.getElementById('storyTryTag').textContent = d.storyTry;
+  document.getElementById('btnStorySkip').textContent = d.storySkip;
+  document.getElementById('btnStoryPrev').textContent = d.storyPrev;
+  document.getElementById('btnStoryNext').textContent = d.storyNext;
 
   document.getElementById('btnToggleHud').textContent = d.toggleHud;
   document.getElementById('btnToggleChain').textContent = d.toggleChain;
@@ -477,9 +629,242 @@ function buildStaticUI() {
     cb.appendChild(btn);
   });
 
+  renderLocusQuickTable();
   rebuildSliders();
   rebuildDockSnaps();
+  refreshDockStamps();
   renderQuiz();
+}
+
+function renderLocusQuickTable() {
+  const tbl = document.getElementById('locusDecisionTable');
+  if (!tbl) return;
+  const isZh = appState.lang === 'zh';
+  tbl.innerHTML =
+    `<tr><th>${isZh ? '題目條件關鍵字' : 'Condition'}</th><th>${isZh ? '軌跡形狀 / 真題' : 'Locus / Exam'}</th></tr>` +
+    LOCUS_DECISION_TABLE.map(
+      (r) =>
+        `<tr data-loc-row="${r.type}"><td><span style="color:${r.col};font-weight:800;">●</span> ${isZh ? r.kwZh : r.kwEn}</td><td><strong>${
+          isZh ? r.locusZh : r.locusEn
+        }</strong><span class="pp-tag">${r.eq} · ${r.examTag}</span></td></tr>`
+    ).join('');
+  tbl.querySelectorAll('[data-loc-row]').forEach((row) =>
+    row.addEventListener('click', () => {
+      appState.stationId = 's5';
+      appState.viewMode = 'station';
+      appState.locMode = Number(row.dataset.locRow);
+      appState.drawerOpen = false;
+      rebuildSliders();
+      rebuildDockSnaps();
+      targetCameraForView();
+      syncSceneAndUI();
+    })
+  );
+}
+
+function renderVerifyBanner() {
+  const vb = document.getElementById('verifyBanner');
+  if (!vb) return;
+  const isCosmos = appState.viewMode === 'cosmos' || appState.viewMode === 'exam' || appState.viewMode === 'evolution';
+  if (appState.stationId === 's5' && !isCosmos && solved.verifyZh) {
+    vb.classList.remove('hidden', 'warn');
+    const txt = appState.lang === 'zh' ? solved.verifyZh : solved.verifyEn;
+    vb.innerHTML = `<span>${txt}</span><span class="err-pill">${appState.lang === 'zh' ? '誤差' : 'Err'} ${Number(solved.err || 0).toFixed(4)}</span>`;
+    return;
+  }
+  if (appState.storyMode && appState.storySolved && STORY_BEATS[appState.storyIdx]?.goal) {
+    const g = STORY_BEATS[appState.storyIdx].goal;
+    vb.classList.remove('hidden', 'warn');
+    vb.textContent = appState.lang === 'zh' ? g.doneZh : g.doneEn;
+    return;
+  }
+  vb.classList.add('hidden');
+}
+
+function renderMiniChallenge() {
+  const box = document.getElementById('miniChallengeBox');
+  if (!box) return;
+  const d = UI_TEXT[appState.lang];
+  const isZh = appState.lang === 'zh';
+  const isCosmos = appState.viewMode === 'cosmos' || appState.viewMode === 'exam' || appState.viewMode === 'evolution';
+
+  if (appState.stationId === 's3' && appState.showOrderChallenge && !isCosmos) {
+    box.classList.remove('hidden');
+    const res = evalTransformOrder(appState.orderSeq);
+    const seqNames = appState.orderSeq.map((k) => ORDER_CHALLENGE_CARDS.find((c) => c.key === k)?.[appState.lang] || k);
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <h4>${d.orderTitle}</h4>
+        <button id="btnCloseMiniCh" class="pop-close">✕</button>
+      </div>
+      <div class="mini-sub">${isZh ? '按順序點選三張變換卡，睇最後係咪砌出 y = 2(x − 2)² + 3：' : 'Tap all 3 cards in order to build y = 2(x − 2)² + 3:'}</div>
+      <div class="mini-chips">
+        ${ORDER_CHALLENGE_CARDS.map((c) => `<button data-ord-key="${c.key}" class="${appState.orderSeq.includes(c.key) ? 'picked' : ''}" style="border-color:${c.col};">${c[appState.lang]}</button>`).join('')}
+        <button id="btnResetOrder">${isZh ? '↺ 清空' : '↺ Reset'}</button>
+      </div>
+      <div class="mini-seq">${seqNames.length ? seqNames.join(' → ') : isZh ? '未選取任何步驟…' : 'Pick cards in sequence...'}</div>
+      <div class="mini-result${appState.orderSeq.length === 3 && !res.isTarget ? ' fail' : ''}">
+        ${isZh ? '目前結果' : 'Result'}：<strong>${res.eq}</strong> ${
+      appState.orderSeq.length === 3
+        ? res.isTarget
+          ? isZh
+            ? ' ✅ 完美答對！（向上平移必須放最後，先唔會被 2× 拉伸）'
+            : ' ✅ Exact match! Up-shift stays last so Stretch 2× only scales prior terms.'
+          : isZh
+          ? ' ❌ 次序唔啱！因為「向上 3」排咗喺「拉長 2×」前面，變咗 +6！'
+          : ' ❌ Wrong order! Up-3 before Stretch 2× turned +3 into +6!'
+        : ''
+    }
+      </div>
+    `;
+    box.querySelector('#btnCloseMiniCh').addEventListener('click', () => {
+      appState.showOrderChallenge = false;
+      rebuildDockSnaps();
+      syncSceneAndUI();
+    });
+    box.querySelector('#btnResetOrder').addEventListener('click', () => {
+      appState.orderSeq = [];
+      appState.orderSolved = false;
+      syncSceneAndUI();
+    });
+    box.querySelectorAll('[data-ord-key]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const k = b.dataset.ordKey;
+        if (appState.orderSeq.includes(k)) return;
+        appState.orderSeq = [...appState.orderSeq, k];
+        const r = evalTransformOrder(appState.orderSeq);
+        appState.orderSolved = r.isTarget;
+        appState.trH = -r.H;
+        appState.trB = 1;
+        appState.trA = r.A;
+        appState.trK = r.K;
+        if (r.isTarget) markStamp('s3');
+        syncSceneAndUI();
+      })
+    );
+    return;
+  }
+
+  if (appState.stationId === 's7' && appState.showCentreMatch && !isCosmos) {
+    box.classList.remove('hidden');
+    const allOk = CENTRE_MATCH_DATA.every((m) => appState.centreMatches[m.id] === m.id);
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <h4>${d.matchTitle}</h4>
+        <button id="btnCloseMiniCh" class="pop-close">✕</button>
+      </div>
+      <div class="mini-sub">${isZh ? '將左邊幾何定義配對正確嘅「心」(O / I / G / H)：' : 'Match each geometric property to the right Centre (O / I / G / H):'}</div>
+      <div class="match-grid">
+        ${CENTRE_MATCH_DATA.map((row) => {
+          const picked = appState.centreMatches[row.id];
+          return `<div class="match-row">
+            <span style="color:#e2e8f0;">${isZh ? row.condZh : row.condEn}</span>
+            <div class="match-opts">${['O', 'I', 'G', 'H']
+              .map((opt) => `<button data-m-row="${row.id}" data-m-val="${opt}" class="${picked === opt ? (opt === row.id ? 'ok' : 'bad') : ''}">${opt}</button>`)
+              .join('')}</div>
+          </div>`;
+        }).join('')}
+      </div>
+      ${
+        allOk
+          ? `<div class="mini-result">${isZh ? '✅ 四心全中！按緊上面 O / I / G / H 逐顆解剖。' : '✅ All 4 Centres matched!'}</div>`
+          : ''
+      }
+    `;
+    box.querySelector('#btnCloseMiniCh').addEventListener('click', () => {
+      appState.showCentreMatch = false;
+      rebuildDockSnaps();
+      syncSceneAndUI();
+    });
+    box.querySelectorAll('[data-m-row]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const rid = b.dataset.mRow;
+        const val = b.dataset.mVal;
+        appState.centreMatches = { ...appState.centreMatches, [rid]: val };
+        appState.centreFocus = val;
+        appState.centreMatchSolved = CENTRE_MATCH_DATA.every((m) => appState.centreMatches[m.id] === m.id);
+        if (appState.centreMatchSolved) markStamp('s7');
+        syncSceneAndUI();
+      })
+    );
+    return;
+  }
+
+  box.classList.add('hidden');
+}
+
+function enterStoryBeat(idx) {
+  const clamped = Math.max(0, Math.min(STORY_BEATS.length - 1, idx));
+  appState.storyMode = true;
+  appState.storyIdx = clamped;
+  appState.storySolved = false;
+  const beat = STORY_BEATS[clamped];
+  if (beat.setup) {
+    Object.assign(appState, beat.setup, { examHighlight: null, activeExamId: null, drawerOpen: false });
+  } else {
+    appState.viewMode = beat.viewMode || 'cosmos';
+    appState.stationId = 's1';
+    appState.planMode = false;
+    appState.gardenMode = false;
+    appState.showOrderChallenge = false;
+    appState.showCentreMatch = false;
+  }
+  rebuildSliders();
+  rebuildDockSnaps();
+  targetCameraForView();
+  syncSceneAndUI();
+}
+
+function checkStoryGoal() {
+  if (!appState.storyMode) return;
+  const beat = STORY_BEATS[appState.storyIdx];
+  if (!beat) return;
+  if (!beat.goal) {
+    appState.storySolved = true;
+    return;
+  }
+  if (!appState.storySolved && beat.goal.check(appState, solved)) {
+    appState.storySolved = true;
+    markStamp(beat.stationId);
+  }
+}
+
+function renderStoryBar() {
+  const bar = document.getElementById('storyBar');
+  const btnMode = document.getElementById('btnStoryMode');
+  if (btnMode) btnMode.classList.toggle('story-active', appState.storyMode);
+  if (!bar) return;
+  if (!appState.storyMode) {
+    bar.classList.add('hidden');
+    return;
+  }
+  bar.classList.remove('hidden');
+  const beat = STORY_BEATS[appState.storyIdx] || STORY_BEATS[0];
+  const isZh = appState.lang === 'zh';
+  document.getElementById('storyStepTag').textContent = `Story ${appState.storyIdx + 1} / ${STORY_BEATS.length}`;
+  document.getElementById('storySubText').textContent = isZh ? beat.zh : beat.en;
+  document.getElementById('btnStoryPrev').disabled = appState.storyIdx <= 0;
+  document.getElementById('btnStoryNext').textContent =
+    appState.storyIdx >= STORY_BEATS.length - 1 ? (isZh ? '✅ 完成故事' : '✅ Finish') : UI_TEXT[appState.lang].storyNext;
+
+  const goalRow = document.getElementById('storyGoalRow');
+  if (!beat.goal) {
+    goalRow.classList.add('hidden');
+    document.getElementById('btnStoryNext').disabled = false;
+  } else {
+    goalRow.classList.remove('hidden');
+    goalRow.classList.toggle('done', appState.storySolved);
+    document.getElementById('storyTryTag').textContent = appState.storySolved ? 'DONE' : UI_TEXT[appState.lang].storyTry;
+    document.getElementById('storyHintText').textContent = appState.storySolved
+      ? isZh
+        ? beat.goal.doneZh
+        : beat.goal.doneEn
+      : isZh
+      ? beat.goal.hintZh
+      : beat.goal.hintEn;
+    document.getElementById('btnStorySkip').style.display = appState.storySolved ? 'none' : 'inline-flex';
+    document.getElementById('btnStoryNext').disabled = !appState.storySolved;
+  }
 }
 
 function syncSceneAndUI() {
@@ -586,6 +971,13 @@ function syncSceneAndUI() {
   document.getElementById('sideDrawer').classList.toggle('hidden', !appState.drawerOpen);
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === appState.activeTab));
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `panel-${appState.activeTab}`));
+
+  // P0/P1/P2 Verify Banner, Mini-Challenge, Story Mode & Completion Stamps
+  checkStoryGoal();
+  renderVerifyBanner();
+  renderMiniChallenge();
+  renderStoryBar();
+  refreshDockStamps();
 }
 
 let lastOverlaySig = '';
@@ -695,7 +1087,21 @@ function renderQuiz() {
   const chosen = appState.quizAnswers[qObj.id];
   document.getElementById('quizMeta').textContent =
     appState.lang === 'zh' ? `HKDSE Compulsory 實戰題 ${appState.quizIndex + 1} / ${QUIZ_BANK.length}` : `HKDSE Compulsory Q${appState.quizIndex + 1} / ${QUIZ_BANK.length}`;
+  const pctBadge = document.getElementById('quizPctBadge');
+  if (pctBadge) {
+    pctBadge.textContent = qObj.pct
+      ? appState.lang === 'zh'
+        ? `${qObj.sourceBadge || 'DSE'} · 答對率 ${qObj.pct}`
+        : `${qObj.sourceBadge || 'DSE'} · ${qObj.pct} right`
+      : qObj.stationId.toUpperCase();
+  }
   document.getElementById('quizQ').textContent = loc.q;
+  const hintBox = document.getElementById('quizHintBox');
+  if (hintBox) {
+    const hText = loc.hint || (loc.explain ? loc.explain.split('！')[0] : '');
+    hintBox.textContent = hText;
+    hintBox.classList.toggle('hidden', !appState.quizHintShown || !hText);
+  }
 
   const optsEl = document.getElementById('quizOpts');
   optsEl.innerHTML = '';
@@ -709,6 +1115,7 @@ function renderQuiz() {
     }
     b.addEventListener('click', () => {
       appState.quizAnswers[qObj.id] = idx;
+      if (idx === qObj.ans) markStamp(qObj.stationId);
       if (appState.quizSync) {
         Object.assign(appState, qObj.setup, { examHighlight: null });
         if (idx !== qObj.ans) appState.showTrap = true;
@@ -846,6 +1253,7 @@ document.getElementById('chkQuizSync').addEventListener('change', (e) => {
 });
 document.getElementById('btnQuizPrev').addEventListener('click', () => {
   appState.quizIndex = (appState.quizIndex - 1 + QUIZ_BANK.length) % QUIZ_BANK.length;
+  appState.quizHintShown = false;
   if (appState.quizSync) {
     Object.assign(appState, QUIZ_BANK[appState.quizIndex].setup, { showTrap: false, examHighlight: null });
     rebuildSliders();
@@ -857,6 +1265,7 @@ document.getElementById('btnQuizPrev').addEventListener('click', () => {
 });
 document.getElementById('btnQuizNext').addEventListener('click', () => {
   appState.quizIndex = (appState.quizIndex + 1) % QUIZ_BANK.length;
+  appState.quizHintShown = false;
   if (appState.quizSync) {
     Object.assign(appState, QUIZ_BANK[appState.quizIndex].setup, { showTrap: false, examHighlight: null });
     rebuildSliders();
@@ -865,6 +1274,172 @@ document.getElementById('btnQuizNext').addEventListener('click', () => {
     syncSceneAndUI();
   }
   renderQuiz();
+});
+document.getElementById('btnQuizHint').addEventListener('click', () => {
+  appState.quizHintShown = !appState.quizHintShown;
+  renderQuiz();
+});
+document.getElementById('btnStoryMode').addEventListener('click', () => {
+  if (appState.storyMode) {
+    appState.storyMode = false;
+    syncSceneAndUI();
+  } else {
+    enterStoryBeat(0);
+  }
+});
+document.getElementById('btnStoryPrev').addEventListener('click', () => enterStoryBeat(appState.storyIdx - 1));
+document.getElementById('btnStoryNext').addEventListener('click', () => {
+  if (appState.storyIdx >= STORY_BEATS.length - 1) {
+    appState.storyMode = false;
+    syncSceneAndUI();
+  } else {
+    enterStoryBeat(appState.storyIdx + 1);
+  }
+});
+document.getElementById('btnStorySkip').addEventListener('click', () => {
+  appState.storySolved = true;
+  if (STORY_BEATS[appState.storyIdx]?.stationId) markStamp(STORY_BEATS[appState.storyIdx].stationId);
+  syncSceneAndUI();
+});
+document.getElementById('btnStoryClose').addEventListener('click', () => {
+  appState.storyMode = false;
+  syncSceneAndUI();
+});
+
+// Direct Canvas 3D/2D Handle Dragging (p1, p2, locP, cirLine, triA, triB, triC)
+let activeDragId = null;
+const clampVal = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function handleCanvasDrag(dragId, wx, wy) {
+  if (dragId === 'p1') {
+    appState.p1x = clampVal(Math.round(wx * 4) / 4, -3, 3);
+    appState.p1y = clampVal(Math.round(wy * 4) / 4, -3, 3);
+  } else if (dragId === 'p2') {
+    appState.p2x = clampVal(Math.round(wx * 4) / 4, -3, 4);
+    appState.p2y = clampVal(Math.round(wy * 4) / 4, -3, 5);
+  } else if (dragId === 'locP') {
+    const m = appState.locMode ?? 0;
+    if (m === 0) {
+      let ang = Math.atan2(wy, wx);
+      if (appState.s5Semi) {
+        if (wy < 0) ang = ang > 0 ? Math.PI : 0;
+        appState.trailU = clampVal((ang - 0.25) / (Math.PI - 0.5), 0.05, 1.0);
+      } else {
+        if (ang < 0) ang += Math.PI * 2;
+        appState.trailU = clampVal(ang / (Math.PI * 2), 0.05, 1.0);
+      }
+    } else if (m === 1) {
+      appState.s5Branch = wy >= 0 ? 1 : -1;
+      appState.trailU = clampVal((wx / 3.8 + 1) * 0.5, 0.05, 1.0);
+    } else if (m === 2) {
+      appState.trailU = clampVal((wx / 3.8 + 1) * 0.5, 0.05, 1.0);
+    } else if (m === 3) {
+      appState.trailU = clampVal((wy / 3.2 + 1) * 0.5, 0.05, 1.0);
+    } else if (m === 4) {
+      const s = Math.abs(wy - wx) <= Math.abs(wy + wx) ? ((appState.s5Branch = 1), (wx + wy) * 0.5) : ((appState.s5Branch = -1), (wx - wy) * 0.5);
+      appState.trailU = clampVal((s / 3.1 + 1) * 0.5, 0.05, 1.0);
+    } else {
+      appState.trailU = clampVal((wx / 3.5 + 1) * 0.5, 0.05, 1.0);
+    }
+  } else if (dragId === 'cirLine') {
+    let c = wy / 0.65;
+    const tanC = (appState.cirR ?? 5) * Math.SQRT2;
+    if (Math.abs(c - tanC) < 0.4) c = Number(tanC.toFixed(2));
+    else if (Math.abs(c + tanC) < 0.4) c = Number((-tanC).toFixed(2));
+    appState.cirC = clampVal(Number(c.toFixed(2)), -6, 8);
+  } else if (dragId === 'triA' || dragId === 'triB' || dragId === 'triC') {
+    const S = 0.54;
+    const vx = clampVal(Math.round(((wx + 1.2) / S) * 4) / 4, -5, 9);
+    const vy = clampVal(Math.round(((wy + 1.2) / S) * 4) / 4, -4, 9.5);
+    if (dragId === 'triA') {
+      appState.triAx = vx;
+      appState.triAy = vy;
+    } else if (dragId === 'triB') {
+      appState.triBx = vx;
+      appState.triBy = vy;
+    } else {
+      appState.triCx = vx;
+      appState.triCy = vy;
+    }
+  }
+  appState.playing = false;
+  markStamp(appState.stationId);
+  syncSceneAndUI();
+}
+
+canvas3d.addEventListener(
+  'pointerdown',
+  (e) => {
+    const rect = canvas3d.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const handles = scene3d.getDragHandles();
+    let best = null;
+    let bestDist = Infinity;
+    for (const h of handles) {
+      if (!h.visible) continue;
+      const dist = Math.hypot(h.x - px, h.y - py);
+      if (dist <= (h.radiusPx || 24) && dist < bestDist) {
+        best = h;
+        bestDist = dist;
+      }
+    }
+    if (best) {
+      activeDragId = best.id;
+      controls.enabled = false;
+      canvas3d.style.cursor = 'grabbing';
+      e.stopPropagation();
+    }
+  },
+  { capture: true }
+);
+
+window.addEventListener('pointermove', (e) => {
+  if (activeDragId) {
+    const pt = scene3d.screenToWorldPlane(e.clientX, e.clientY);
+    if (pt) handleCanvasDrag(activeDragId, pt[0], pt[1]);
+    return;
+  }
+  const handles = scene3d.getDragHandles();
+  if (!handles.length) {
+    canvas3d.style.cursor = 'default';
+    return;
+  }
+  const rect = canvas3d.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+  const over = handles.some((h) => h.visible && Math.hypot(h.x - px, h.y - py) <= (h.radiusPx || 24));
+  canvas3d.style.cursor = over ? 'grab' : 'default';
+});
+
+const stopCanvasDrag = () => {
+  if (activeDragId) {
+    activeDragId = null;
+    controls.enabled = true;
+    canvas3d.style.cursor = 'default';
+  }
+};
+window.addEventListener('pointerup', stopCanvasDrag);
+window.addEventListener('pointercancel', stopCanvasDrag);
+
+// Keyboard Shortcuts (Space, 1-8 stations, 0 overview, Left/Right Story nav)
+window.addEventListener('keydown', (e) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    document.getElementById('btnQuickPlay').click();
+  } else if (e.key >= '1' && e.key <= '8') {
+    const st = STATIONS[Number(e.key) - 1];
+    if (st) selectStation(st.id);
+  } else if (e.key === '0') {
+    setViewMode('cosmos');
+  } else if (appState.storyMode && e.key === 'ArrowRight') {
+    if (appState.storyIdx < STORY_BEATS.length - 1 && (appState.storySolved || !STORY_BEATS[appState.storyIdx].goal)) {
+      enterStoryBeat(appState.storyIdx + 1);
+    }
+  } else if (appState.storyMode && e.key === 'ArrowLeft') {
+    if (appState.storyIdx > 0) enterStoryBeat(appState.storyIdx - 1);
+  }
 });
 document.getElementById('btnQuizDemo').addEventListener('click', () => {
   Object.assign(appState, QUIZ_BANK[appState.quizIndex].setup, { showTrap: true, examHighlight: null });
@@ -949,4 +1524,7 @@ window.__mathMapDebug = {
   applySnap,
   setTab,
   setViewMode,
+  getDragHandles: () => scene3d.getDragHandles(),
+  enterStoryBeat,
+  markStamp,
 };

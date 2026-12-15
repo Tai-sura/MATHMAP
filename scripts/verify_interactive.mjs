@@ -185,16 +185,116 @@ try {
   assert.equal(st.solved.fc.kind, 'obtuse', 'Obtuse classification expected');
   await page.screenshot({ path: path.join(qcDir, 'app_05_centres_obtuse.png') });
 
-  // 8. EN (EMI) persistence + Slide-over Quiz drawer wrong choice triggers trap + capture
+  // 8. P0 Dual-axis Log + All 6 Locus modes + Verify Banner + 4-Centre Anatomy
+  await page.evaluate(() => {
+    window.__mathMapDebug.setState({ viewMode: 'station', stationId: 's4' });
+    window.__mathMapDebug.applySnap('s4_exp');
+  });
+  st = await page.evaluate(() => window.__mathMapDebug.getState());
+  assert.equal(st.solved.axisX, 'lin', 'Exp semi-log should keep x linear');
+  assert.equal(st.solved.axisY, 'log', 'Exp semi-log should set y log');
+  assert.equal(st.solved.isStraight, true, 'Exp curve should straighten in semi-log');
+
+  for (const [idx, sid] of ['s5_t1_circle', 's5_t2_pair', 's5_t3_mid', 's5_t4_bisect', 's5_t5_angle', 's5_t6_parab'].entries()) {
+    await page.evaluate((id) => {
+      window.__mathMapDebug.setState({ viewMode: 'station', stationId: 's5' });
+      window.__mathMapDebug.applySnap(id);
+    }, sid);
+    await new Promise((r) => setTimeout(r, 120));
+    const lSt = await page.evaluate(() => ({
+      s: window.__mathMapDebug.getState(),
+      vbHidden: document.getElementById('verifyBanner').classList.contains('hidden'),
+      handles: window.__mathMapDebug.getDragHandles().length,
+    }));
+    assert.equal(lSt.s.locMode, idx, `Expected locMode ${idx} for ${sid}`);
+    assert.equal(lSt.s.solved.verifyOk, true, `Locus ${sid} should report verifyOk`);
+    assert.equal(lSt.vbHidden, false, `Verify banner must show in Station 6 Locus (${sid})`);
+    assert(lSt.handles >= 1, `Expected draggable P handle in Locus (${sid})`);
+  }
+  await page.screenshot({ path: path.join(qcDir, 'app_07_locus6_parab.png') });
+
+  await page.evaluate(() => {
+    window.__mathMapDebug.setState({ viewMode: 'centres', stationId: 's7', triAx: 0, triAy: 0, triBx: 6, triBy: 0, triCx: 0, triCy: 8 });
+    window.__mathMapDebug.applySnap('s7_focus_O');
+  });
+  await new Promise((r) => setTimeout(r, 200));
+  const cSt = await page.evaluate(() => ({
+    focus: window.__mathMapDebug.getState().centreFocus,
+    handles: window.__mathMapDebug.getDragHandles().map((h) => h.id),
+  }));
+  assert.equal(cSt.focus, 'O', 'Expected Circumcentre O anatomy focus');
+  assert(cSt.handles.includes('triA') && cSt.handles.includes('triC'), 'Expected draggable A, B, C handles in Stn 8');
+  await page.screenshot({ path: path.join(qcDir, 'app_08_centres_O.png') });
+
+  // 9. P1 Mobile Plan + 24m Garden + Transformation Order Challenge
+  await page.evaluate(() => {
+    window.__mathMapDebug.setState({ viewMode: 'station', stationId: 'prologue' });
+    window.__mathMapDebug.applySnap('sim_plan');
+  });
+  st = await page.evaluate(() => window.__mathMapDebug.getState());
+  assert.equal(st.planMode, true, 'Expected sim_plan to activate planMode');
+
+  await page.evaluate(() => {
+    window.__mathMapDebug.setState({ viewMode: 'station', stationId: 's2' });
+    window.__mathMapDebug.applySnap('s2_garden');
+  });
+  await new Promise((r) => setTimeout(r, 220));
+  st = await page.evaluate(() => window.__mathMapDebug.getState());
+  assert.equal(st.gardenMode, true, 'Expected s2_garden to activate gardenMode');
+  assert(Math.abs(st.solved.areaM2 - 72) < 0.01, `Expected max garden area 72, got ${st.solved.areaM2}`);
+  await page.screenshot({ path: path.join(qcDir, 'app_09_garden.png') });
+
+  await page.evaluate(() => {
+    window.__mathMapDebug.setState({ viewMode: 'station', stationId: 's3', orderSeq: [], orderSolved: false });
+    window.__mathMapDebug.applySnap('s3_order');
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  await page.click('[data-ord-key="up3"]');
+  await page.click('[data-ord-key="str2"]');
+  await page.click('[data-ord-key="r2"]');
+  assert.equal(await page.evaluate(() => window.__mathMapDebug.getState().orderSolved), false, 'Wrong card order must not pass');
+  await page.click('#btnResetOrder');
+  await page.click('[data-ord-key="r2"]');
+  await page.click('[data-ord-key="str2"]');
+  await page.click('[data-ord-key="up3"]');
+  assert.equal(await page.evaluate(() => window.__mathMapDebug.getState().orderSolved), true, 'Right card order must solve challenge');
+
+  // 10. P2 Story Mode + Mission Lock/Unlock + Stamps + Keyboard '0'
+  await page.click('#btnStoryMode');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await page.evaluate(() => document.getElementById('storyBar').classList.contains('hidden')), false, 'Story bar must open');
+  await page.evaluate(() => window.__mathMapDebug.enterStoryBeat(2)); // Beat 3 (Mobile Plan)
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await page.evaluate(() => document.getElementById('btnStoryNext').disabled), true, 'Story Next must lock until mission satisfied');
+  await page.evaluate(() => window.__mathMapDebug.applySnap('sim_parallel'));
+  await new Promise((r) => setTimeout(r, 200));
+  const storyAfter = await page.evaluate(() => ({
+    nextDisabled: document.getElementById('btnStoryNext').disabled,
+    stampDone: Boolean(window.__mathMapDebug.getState().stamps.prologue),
+  }));
+  assert.equal(storyAfter.nextDisabled, false, 'Completing Story mission must unlock Next');
+  assert.equal(storyAfter.stampDone, true, 'Completing Story mission must stamp prologue');
+  await page.screenshot({ path: path.join(qcDir, 'app_10_story_mode.png') });
+  await page.click('#btnStoryClose');
+
+  // 11. EN (EMI) persistence + Locus table + Quiz Hint + Wrong trap + reload check
   await page.click('#btnLangToggle');
   await page.click('#btnQuizShort');
   await new Promise((r) => setTimeout(r, 250));
+  const locusRows = await page.evaluate(() => document.querySelectorAll('#locusDecisionTable tr[data-loc-row]').length);
+  assert.equal(locusRows, 6, 'SM16 Locus Quick Decision Table must list all 6 rows');
+  await page.click('#btnQuizHint');
+  assert.equal(await page.evaluate(() => document.getElementById('quizHintBox').classList.contains('hidden')), false, 'Quiz Hint button should reveal hint');
   await page.click('.quiz-opt'); // option 0 = wrong trap
   await new Promise((r) => setTimeout(r, 250));
   st = await page.evaluate(() => window.__mathMapDebug.getState());
   assert.equal(st.showTrap, true, 'Wrong quiz option should activate trap highlight');
   await page.screenshot({ path: path.join(qcDir, 'app_06_en_quiz.png') });
   await page.click('#btnCloseDrawer');
+
+  await page.keyboard.press('0');
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(await page.evaluate(() => window.__mathMapDebug.getState().viewMode), 'cosmos', 'Key 0 should return to cosmos overview');
 
   await page.reload({ waitUntil: 'networkidle0' });
   await page.waitForFunction(() => window.__interactiveReady === true);

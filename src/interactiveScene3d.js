@@ -210,6 +210,9 @@ export class InteractiveMathMap3D {
     this.diffStarTex = makeDiffStarTexture();
     this.echoCurve = null;
     this.echoPulse = null;
+    this.dragHandles = [];
+    this._raycaster = new THREE.Raycaster();
+    this._planeZ0 = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
     const goldTex = makeBokehTexture('rgba(255,220,145,0.75)', 'rgba(235,155,45,0.16)');
     const blueTex = makeBokehTexture('rgba(130,205,255,0.62)', 'rgba(56,189,248,0.10)');
     this.bokehGroup = new THREE.Group();
@@ -279,8 +282,47 @@ export class InteractiveMathMap3D {
     this.labels = [];
     this.pins = [];
     this.stationAnchors = [];
+    this.dragHandles = [];
     this.echoCurve = null;
     this.echoPulse = null;
+  }
+
+  _handle(id, pos, radiusPx = 28) {
+    this.dragHandles.push({ id, pos: [pos[0], pos[1], pos[2] ?? 0.08], radiusPx });
+  }
+
+  _addRightAngle(foot, u1, u2, sz = 0.28, mat = this.mats.greenCrisp) {
+    const l1 = Math.hypot(u1[0], u1[1]) || 1;
+    const l2 = Math.hypot(u2[0], u2[1]) || 1;
+    const n1 = [u1[0] / l1, u1[1] / l1];
+    const n2 = [u2[0] / l2, u2[1] / l2];
+    const z = foot[2] ?? 0.05;
+    const p1 = [foot[0] + n1[0] * sz, foot[1] + n1[1] * sz, z];
+    const p2 = [foot[0] + n2[0] * sz, foot[1] + n2[1] * sz, z];
+    const cr = [foot[0] + (n1[0] + n2[0]) * sz, foot[1] + (n1[1] + n2[1]) * sz, z];
+    this._addSeg(p1, cr, 0.015, mat);
+    this._addSeg(p2, cr, 0.015, mat);
+  }
+
+  _addTick(p0, p1, count = 1, mat = this.mats.greenCrisp) {
+    const dx = p1[0] - p0[0];
+    const dy = p1[1] - p0[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 0.25) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy;
+    const ny = ux;
+    const mx = (p0[0] + p1[0]) * 0.5;
+    const my = (p0[1] + p1[1]) * 0.5;
+    const z = (p0[2] ?? 0.05) + 0.01;
+    const half = 0.13;
+    const offsets = count === 2 ? [-0.06, 0.06] : [0];
+    for (const off of offsets) {
+      const cx = mx + ux * off;
+      const cy = my + uy * off;
+      this._addSeg([cx - nx * half, cy - ny * half, z], [cx + nx * half, cy + ny * half, z], 0.014, mat);
+    }
   }
 
   _addCelestialGrid(polePos) {
@@ -539,11 +581,15 @@ export class InteractiveMathMap3D {
       const c2 = state.simC2 ?? 5;
       this._addPolyline([[-4.5, m1 * -4.5 + c1, 0.04], [4.5, m1 * 4.5 + c1, 0.04]], 0.046, this.mats.heroGold);
       this._addPolyline([[-4.5, m2 * -4.5 + c2, 0.04], [4.5, m2 * 4.5 + c2, 0.04]], 0.036, this.mats.cyanCrisp);
+      if (solved.planMode) {
+        this._lbl('Plan A: y = 100x', [-2.8, -2.5, 0.12], '#ffe59e');
+        this._lbl('Plan B: y = 400 + 60x', [-2.2, 1.3, 0.12], '#7dd3fc');
+      }
       if (solved.hit && Math.abs(solved.hit[0]) <= 6 && Math.abs(solved.hit[1]) <= 7) {
         const [hx, hy] = solved.hit;
         this._addDot([hx, hy, 0.08], 0.14, this.mats.heroCore);
         this._addStar([hx, hy, 0.12], 1.2);
-        this._lbl(`(${fmtSig(hx)}, ${fmtSig(hy)})`, [hx, hy + 0.55], '#ffe59e');
+        this._lbl(solved.planMode ? `打和 (${fmtSig(hx * 2)} GB, $${fmtSig(hy * 200)})` : `(${fmtSig(hx)}, ${fmtSig(hy)})`, [hx, hy + 0.55], '#ffe59e');
         this._pin('sim_hit', 'true', [hx, hy, 0.12]);
       }
       if (solved.showLp && solved.hit && solved.hit[1] > 0) {
@@ -561,10 +607,11 @@ export class InteractiveMathMap3D {
       const { stage, p1, p2, dx, dy, isVertical, m1, c1, m2, c2, hit, isPerp, isPara } = solved;
       const prog = stage === Math.round(state.lineStage ?? 0) ? clamp01(state.lineProg ?? 1.0) : 1.0;
 
-      // Always draw Point A (glowing hero start point)
+      // Always draw Point A (glowing draggable hero start point)
       const A = [p1[0], p1[1], 0.08];
-      this._addDot(A, 0.15, this.mats.heroCore);
+      this._addDot(A, 0.16, this.mats.heroCore);
       this._addStar(A, 1.25);
+      this._handle('p1', A, 30);
       this._lbl(`A(${fmtSig(p1[0])}, ${fmtSig(p1[1])})`, [p1[0] - 0.55, p1[1] - 0.55, 0.12], '#ffe59e');
 
       if (stage === 0) {
@@ -581,8 +628,9 @@ export class InteractiveMathMap3D {
 
       if (stage >= 1) {
         const B = [p2[0], p2[1], 0.08];
-        this._addDot(B, 0.14, this.mats.heroCore);
+        this._addDot(B, 0.15, this.mats.heroCore);
         this._addStar(B, 1.05);
+        this._handle('p2', B, 30);
         this._lbl(`B(${fmtSig(p2[0])}, ${fmtSig(p2[1])})`, [p2[0] + 0.65, p2[1] + 0.45, 0.12], '#6ee7b7');
 
         if (!isVertical && Math.abs(dy) > 0.05 && Math.abs(dx) > 0.05) {
@@ -605,7 +653,7 @@ export class InteractiveMathMap3D {
         }
 
         if (stage === 1) {
-          this._lbl(isEn ? '② Point A + Point B ⇒ Unique Line L₁' : '② 點 A ＋ 點 B ⇒ 鎖定唯一斜率與直線 L₁', [-0.6, 4.4, 0.12], '#ffe59e');
+          this._lbl(isEn ? '② Drag A or B ⇒ Lock Line L₁' : '② 點 A ＋ 點 B（可直接拖動）⇒ 鎖定直線 L₁', [-0.6, 4.4, 0.12], '#ffe59e');
         }
       }
 
@@ -622,14 +670,9 @@ export class InteractiveMathMap3D {
           this._pin('s1_perp', 'true', [hx, hy, 0.12]);
 
           if (isPerp) {
-            const len1 = isVertical ? 1 : Math.hypot(1, m1);
-            const u1 = isVertical ? [0, 1] : [1 / len1, m1 / len1];
-            const len2 = Math.hypot(1, m2);
-            const u2 = [1 / len2, m2 / len2];
-            const sz = 0.36;
-            const cnr = [hx + (u1[0] + u2[0]) * sz, hy + (u1[1] + u2[1]) * sz, 0.06];
-            this._addSeg([hx + u1[0] * sz, hy + u1[1] * sz, 0.06], cnr, 0.018, this.mats.greenCrisp);
-            this._addSeg([hx + u2[0] * sz, hy + u2[1] * sz, 0.06], cnr, 0.018, this.mats.greenCrisp);
+            const u1 = isVertical ? [0, 1] : [1, m1];
+            const u2 = [1, m2];
+            this._addRightAngle([hx, hy, 0.06], u1, u2, 0.36, this.mats.greenCrisp);
             this._lbl(isEn ? '③ 90° (m₁m₂=−1) ⇢ Stn 2 Intersection' : '③ 兩線垂直 90° (m₁m₂=−1) ⇢ 交點接站 2 聯立', [hx + 0.1, hy + 0.85, 0.12], '#6ee7b7');
           } else {
             this._lbl(isEn ? '③ 2 Lines Intersect ⇢ Solve in Stn 2' : '③ 兩線相交 ⇢ 接站 2 聯立求交點', [hx, hy + 0.65, 0.12], '#93c5fd');
@@ -646,7 +689,7 @@ export class InteractiveMathMap3D {
       }
     } else if (st === 's2') {
       this._addAxes({ xMin: -5.0, xMax: 5.5, yMin: -4.5, yMax: 5.8 });
-      const { a, h, k, d, pts } = solved;
+      const { a, h, k, d, pts, gardenMode, widthM, areaM2 } = solved;
       const pPts = [];
       for (let i = 0; i <= 42; i++) {
         const x = lerp(-4.5, 5.0, i / 42);
@@ -656,13 +699,32 @@ export class InteractiveMathMap3D {
       this._addPolyline(pPts, 0.048, this.mats.heroGold);
       this._addSeg([0, 0, 0.05], [h, k, 0.05], 0.022, this.mats.greenCrisp);
       this._addDot([h, k, 0.08], 0.13, this.mats.greenCrisp);
-      this._lbl(`頂點 (${fmtSig(h)}, ${fmtSig(k)})`, [h, k - 0.58], '#6ee7b7');
+      this._lbl(gardenMode ? `最高點 (6m, 72m²)` : `頂點 (${fmtSig(h)}, ${fmtSig(k)})`, [h, k + (gardenMode ? 0.55 : -0.58)], '#6ee7b7');
       this._pin('s2_vtx', 'true', [h, k, 0.12]);
-      this._addPolyline([[-4.5, -4.5 + d, 0.04], [5.0, 5.0 + d, 0.04]], 0.034, this.mats.cyanCrisp);
-      pts.forEach(([rx, ry]) => {
-        this._addDot([rx, ry, 0.08], 0.12, this.mats.heroCore);
-        this._addStar([rx, ry, 0.12], 0.95);
-      });
+      if (gardenMode) {
+        // Scaled 24m garden enclosure on left side of canvas
+        const wallY = 3.2;
+        const cx = -3.4;
+        const lenPx = Math.max(0.3, (24 - 2 * widthM) * 0.14);
+        const widPx = Math.max(0.25, widthM * 0.24);
+        const x0 = cx - lenPx * 0.5;
+        const x1 = cx + lenPx * 0.5;
+        const y0 = wallY - widPx;
+        this._addSeg([-5.2, wallY, 0.05], [-1.6, wallY, 0.05], 0.036, this.mats.whiteCrisp);
+        this._addSeg([x0, wallY, 0.06], [x0, y0, 0.06], 0.028, this.mats.cyanCrisp);
+        this._addSeg([x0, y0, 0.06], [x1, y0, 0.06], 0.028, this.mats.cyanCrisp);
+        this._addSeg([x1, y0, 0.06], [x1, wallY, 0.06], 0.028, this.mats.cyanCrisp);
+        const gGeo = new THREE.BufferGeometry();
+        gGeo.setAttribute('position', new THREE.Float32BufferAttribute([x0, y0, 0.02, x1, y0, 0.02, x1, wallY, 0.02, x0, y0, 0.02, x1, wallY, 0.02, x0, wallY, 0.02], 3));
+        this.dynGroup.add(new THREE.Mesh(gGeo, this.mats.lpFillGreen));
+        this._lbl(`牆邊花園：闊 ${fmtSig(widthM)}m · 面積 ${fmtSig(areaM2)}m²`, [cx, y0 - 0.52, 0.12], '#7dd3fc');
+      } else {
+        this._addPolyline([[-4.5, -4.5 + d, 0.04], [5.0, 5.0 + d, 0.04]], 0.034, this.mats.cyanCrisp);
+        pts.forEach(([rx, ry]) => {
+          this._addDot([rx, ry, 0.08], 0.12, this.mats.heroCore);
+          this._addStar([rx, ry, 0.12], 0.95);
+        });
+      }
     } else if (st === 's3') {
       this._addAxes({ xMin: -5.5, xMax: 5.5, yMin: -4.2, yMax: 5.5 });
       const { c, b, a, k } = solved;
@@ -690,78 +752,154 @@ export class InteractiveMathMap3D {
     } else if (st === 's4') {
       const mU = clamp01(state.logMorph ?? 1.0);
       const base = state.logBase ?? 2;
+      const axX = solved.axisX === 'log';
+      const axY = solved.axisY === 'log';
+      const isExp = solved.funcType === 'exp';
       for (let g = 1; g <= 5; g++) {
         const linY = (g / 5) * 5.0;
-        const yPos = lerp(linY, Math.log(g * 1.15 + 1) / Math.log(base) * (base === 2 ? 1.5 : 3.2), mU);
+        const yPos = axY ? lerp(linY, (Math.log(g * 1.15 + 1) / Math.log(base)) * (base === 2 ? 1.5 : 3.2), mU) : linY;
         this._addSeg([-4.5, yPos, -0.04], [4.5, yPos, -0.04], 0.008, this.mats.gridCrisp);
       }
       this._addAxes({ xMin: -4.5, xMax: 4.5, yMin: -2.0, yMax: 5.8 });
       const n = state.logN ?? 2.0;
       const k = state.logK ?? 2;
+      const mapPt = (xVal, yVal) => {
+        const linX = isExp ? (xVal - 1.0) * 2.2 : (xVal - 2.6) * 1.15;
+        const maxLinY = isExp ? k * Math.pow(3, 2.2) : k * Math.pow(5.0, n);
+        const linY = Math.min(6.0, (yVal / Math.max(1, maxLinY)) * 5.3);
+        const logX = xVal > 0 ? (Math.log(xVal) / Math.log(base)) * (base === 2 ? 1.35 : 3.0) : -3.5;
+        const logY = (Math.log(Math.max(1e-4, yVal)) / Math.log(base)) * (base === 2 ? 0.82 : 1.75);
+        return [axX ? lerp(linX, logX, mU) : linX, axY ? lerp(linY, logY, mU) : linY, 0.05];
+      };
       const pts = [];
       for (let i = 0; i <= 42; i++) {
-        const xVal = lerp(0.6, 5.0, i / 42);
-        const yVal = k * Math.pow(xVal, n);
-        const linX = (xVal - 2.6) * 1.15;
-        const linY = Math.min(6.2, (yVal / (k * Math.pow(5.0, n))) * 5.4);
-        const logX = (Math.log(xVal) / Math.log(base)) * (base === 2 ? 1.35 : 3.0);
-        const logY = (Math.log(yVal) / Math.log(base)) * (base === 2 ? 0.82 : 1.75);
-        pts.push([lerp(linX, logX, mU), lerp(linY, logY, mU), 0.05]);
+        const xVal = isExp ? lerp(0, 2.2, i / 42) : lerp(0.6, 5.0, i / 42);
+        const yVal = isExp ? k * Math.pow(3, xVal) : k * Math.pow(xVal, n);
+        pts.push(mapPt(xVal, yVal));
       }
-      this._addPolyline(pts, 0.048, this.mats.heroGold);
-      this._lbl(mU > 0.8 ? `log_${base} 直線化 (斜率=${fmtSig(n)})` : `曲線 y=${fmtSig(k)}x^${fmtSig(n)}`, [0.6, 4.6], '#ffe59e');
+      const lineMat = solved.isStraight && mU > 0.72 ? this.mats.heroGold : this.mats.cyanCrisp;
+      this._addPolyline(pts, 0.046, lineMat);
+      const samples = isExp ? [0, 1, 2] : [1, 2, 4];
+      samples.forEach((sx) => {
+        const sy = isExp ? k * Math.pow(3, sx) : k * Math.pow(sx, n);
+        const mp = mapPt(sx, sy);
+        this._addDot([mp[0], mp[1], 0.09], 0.13, solved.isStraight ? this.mats.heroCore : this.mats.cyanCrisp);
+      });
+      const axLbl = `[x:${solved.axisX} / y:${solved.axisY}]`;
+      this._lbl(
+        solved.isStraight && mU > 0.72 ? `${axLbl} 直線化 (斜率=${fmtSig(isExp ? Math.log(3) / Math.log(base) : n)})` : `${axLbl} 仍為曲線`,
+        [0.4, 4.7],
+        solved.isStraight ? '#ffe59e' : '#7dd3fc'
+      );
       this._pin('s4_base', 'trap', [0.0, 1.2, 0.12]);
     } else if (st === 's5') {
-      this._addAxes({ xMin: -5.0, xMax: 5.0, yMin: -4.2, yMax: 5.0 });
-      const lm = Math.round(state.locMode ?? 0);
-      const tU = clamp01(state.trailU ?? 1.0);
+      this._addAxes({ xMin: -5.2, xMax: 5.2, yMin: -4.2, yMax: 5.2 });
+      const { locMode: lm, locParam: d, trailU: tU, isSemi, br, P } = solved;
+      const P3 = [P[0], P[1], 0.08];
+
       if (lm === 0) {
-        const P = [-2.8, 0, 0.05];
-        const Q = [2.8, 0, 0.05];
-        this._addDot(P, 0.13, this.mats.cyanCrisp);
-        this._addDot(Q, 0.13, this.mats.cyanCrisp);
-        const curY = lerp(-3.2, 3.2, tU);
-        const cnt = Math.floor(tU * 12);
-        for (let i = 0; i <= cnt; i++) this._addDot([0, lerp(-3.2, 3.2, i / 12), 0.05], 0.07, this.mats.goldCrisp);
-        this._addPolyline([[0, -3.2, 0.04], [0, curY, 0.04]], 0.046, this.mats.heroGold);
-        const M = [0, curY, 0.08];
-        this._addDot(M, 0.15, this.mats.heroCore);
-        this._addSeg(P, M, 0.022, this.mats.greenCrisp);
-        this._addSeg(Q, M, 0.022, this.mats.greenCrisp);
-        this._lbl('PM = QM', [1.1, curY], '#6ee7b7');
-      } else if (lm === 1) {
-        this._addDot([0, 0, 0.06], 0.13, this.mats.cyanCrisp);
-        const angMax = tU * Math.PI * 2;
-        const pts = [];
-        for (let i = 0; i <= 48; i++) {
-          const a = (i / 48) * angMax;
-          pts.push([Math.cos(a) * 3.0, Math.sin(a) * 3.0, 0.05]);
+        if (isSemi) {
+          const A = [-d, 0, 0.06];
+          const B = [d, 0, 0.06];
+          this._addDot(A, 0.13, this.mats.cyanCrisp);
+          this._addDot(B, 0.13, this.mats.cyanCrisp);
+          this._addCircle(0, 0, d, 0.046, this.mats.heroGold, 0.04);
+          this._addSeg(A, P3, 0.022, this.mats.greenCrisp);
+          this._addSeg(B, P3, 0.022, this.mats.greenCrisp);
+          this._addRightAngle(P3, [A[0] - P[0], A[1] - P[1]], [B[0] - P[0], B[1] - P[1]], 0.28, this.mats.greenCrisp);
+          this._lbl('∠APB = 90°', [P[0], P[1] + 0.5], '#6ee7b7');
+        } else {
+          this._addDot([0, 0, 0.06], 0.13, this.mats.cyanCrisp);
+          this._addCircle(0, 0, d, 0.046, this.mats.heroGold, 0.04);
+          this._addSeg([0, 0, 0.05], P3, 0.022, this.mats.greenCrisp);
+          this._lbl(`PA = ${fmtSig(d)}`, [P[0] * 0.55, P[1] * 0.55 + 0.32], '#6ee7b7');
         }
-        this._addPolyline(pts, 0.048, this.mats.heroGold);
-        const P = [Math.cos(angMax) * 3.0, Math.sin(angMax) * 3.0, 0.08];
-        this._addDot(P, 0.15, this.mats.heroCore);
-        this._addSeg([0, 0, 0.05], P, 0.022, this.mats.greenCrisp);
-        this._lbl('OP = r', [P[0] * 0.55, P[1] * 0.55 + 0.3], '#6ee7b7');
+      } else if (lm === 1) {
+        // Pair of parallel lines at y = ±d from L: y = 0
+        this._addPolyline([[-4.6, 0, 0.03], [4.6, 0, 0.03]], 0.032, this.mats.cyanCrisp);
+        this._lbl('L: y = 0', [3.8, 0.35], '#7dd3fc');
+        this._addPolyline([[-4.5, d, 0.05], [4.5, d, 0.05]], 0.046, this.mats.heroGold);
+        this._addPolyline([[-4.5, -d, 0.05], [4.5, -d, 0.05]], 0.046, this.mats.heroGold);
+        const foot = [P[0], 0, 0.05];
+        this._addSeg(P3, foot, 0.022, this.mats.greenCrisp);
+        this._addRightAngle(foot, [1, 0], [0, br], 0.28, this.mats.greenCrisp);
+        this._addTick(P3, foot, 1, this.mats.greenCrisp);
+        this._lbl(`d(P, L) = ${fmtSig(d)}`, [P[0] + 0.85, P[1] * 0.5], '#6ee7b7');
       } else if (lm === 2) {
-        this._addPolyline([[-4, 0, 0.03], [4, 0, 0.03]], 0.032, this.mats.cyanCrisp);
-        this._addPolyline([[0, -4, 0.03], [0, 4, 0.03]], 0.032, this.mats.cyanCrisp);
-        this._addPolyline([[-3.5, -3.5, 0.05], [3.5, 3.5, 0.05]], 0.046, this.mats.heroGold);
-        this._addPolyline([[-3.5, 3.5, 0.05], [3.5, -3.5, 0.05]], 0.042, showTrap ? this.mats.redCrisp : this.mats.greenCrisp);
-        this._lbl('兩條互相垂直的角平分線！', [0, 3.9], '#ffe59e');
-        this._pin('s5_two', 'trap', [2.2, -2.2, 0.12]);
-      } else {
+        // Mid-line y = 0 equidistant from L1: y = +d & L2: y = -d
+        this._addPolyline([[-4.5, d, 0.03], [4.5, d, 0.03]], 0.032, this.mats.cyanCrisp);
+        this._addPolyline([[-4.5, -d, 0.03], [4.5, -d, 0.03]], 0.032, this.mats.cyanCrisp);
+        this._lbl(`L₁: y = ${fmtSig(d)}`, [-3.5, d + 0.38], '#7dd3fc');
+        this._lbl(`L₂: y = −${fmtSig(d)}`, [-3.5, -d - 0.42], '#7dd3fc');
+        this._addPolyline([[-4.5, 0, 0.05], [4.5, 0, 0.05]], 0.048, this.mats.heroGold);
+        const f1 = [P[0], d, 0.05];
+        const f2 = [P[0], -d, 0.05];
+        this._addSeg(P3, f1, 0.020, this.mats.greenCrisp);
+        this._addSeg(P3, f2, 0.020, this.mats.greenCrisp);
+        this._addRightAngle(f1, [1, 0], [0, -1], 0.26, this.mats.greenCrisp);
+        this._addRightAngle(f2, [1, 0], [0, 1], 0.26, this.mats.greenCrisp);
+        this._addTick(P3, f1, 2, this.mats.greenCrisp);
+        this._addTick(P3, f2, 2, this.mats.greenCrisp);
+        this._lbl(`d₁ = d₂ = ${fmtSig(d)}`, [P[0] + 0.9, d * 0.5], '#6ee7b7');
+      } else if (lm === 3) {
+        // Perp bisector PA = PB
         const A = [-2.6, 0, 0.06];
         const B = [2.6, 0, 0.06];
         this._addDot(A, 0.13, this.mats.cyanCrisp);
         this._addDot(B, 0.13, this.mats.cyanCrisp);
-        this._addCircle(0, 0, 2.6, 0.046, this.mats.heroGold, 0.04);
-        const a = lerp(0.3, Math.PI * 1.7, tU);
-        const P = [Math.cos(a) * 2.6, Math.sin(a) * 2.6, 0.08];
-        this._addDot(P, 0.15, this.mats.heroCore);
-        this._addSeg(A, P, 0.022, this.mats.greenCrisp);
-        this._addSeg(B, P, 0.022, this.mats.greenCrisp);
-        this._lbl('∠APB = 90°', [P[0], P[1] + 0.45], '#6ee7b7');
+        this._lbl('A', [-2.6, -0.45], '#7dd3fc');
+        this._lbl('B', [2.6, -0.45], '#7dd3fc');
+        this._addSeg(A, B, 0.022, this.mats.cyanCrisp);
+        for (let i = 0; i <= 10; i++) this._addDot([0, lerp(-3.2, 3.2, i / 10), 0.04], 0.055, this.mats.goldCrisp);
+        this._addPolyline([[0, -3.4, 0.05], [0, 3.4, 0.05]], 0.046, this.mats.heroGold);
+        this._addRightAngle([0, 0, 0.05], [1, 0], [0, 1], 0.28, this.mats.greenCrisp);
+        this._addSeg(A, P3, 0.022, this.mats.greenCrisp);
+        this._addSeg(B, P3, 0.022, this.mats.greenCrisp);
+        this._addTick(A, P3, 2, this.mats.greenCrisp);
+        this._addTick(B, P3, 2, this.mats.greenCrisp);
+        this._lbl('PA = PB', [1.1, P[1]], '#6ee7b7');
+      } else if (lm === 4) {
+        // Angle bisectors y = ±x
+        this._addPolyline([[-4.2, 0, 0.03], [4.2, 0, 0.03]], 0.032, this.mats.cyanCrisp);
+        this._addPolyline([[0, -4.0, 0.03], [0, 4.0, 0.03]], 0.032, this.mats.cyanCrisp);
+        this._addPolyline([[-3.5, -3.5, 0.05], [3.5, 3.5, 0.05]], 0.046, this.mats.heroGold);
+        this._addPolyline([[-3.5, 3.5, 0.05], [3.5, -3.5, 0.05]], 0.042, showTrap ? this.mats.redCrisp : this.mats.greenCrisp);
+        this._addRightAngle([0, 0, 0.05], [1, 1], [1, -1], 0.28, this.mats.greenCrisp);
+        const fx = [P[0], 0, 0.05];
+        const fy = [0, P[1], 0.05];
+        this._addSeg(P3, fx, 0.020, this.mats.greenCrisp);
+        this._addSeg(P3, fy, 0.020, this.mats.greenCrisp);
+        this._addTick(P3, fx, 2, this.mats.greenCrisp);
+        this._addTick(P3, fy, 2, this.mats.greenCrisp);
+        this._lbl('兩條垂直角平分線 (d₁=d₂)', [0, 3.9], '#ffe59e');
+        this._pin('s5_two', 'trap', [2.2, -2.2, 0.12]);
+      } else {
+        // Parabola: Focus A(0, 1.5), Directrix L: y = -0.5, y = x^2/4 + 0.5
+        const A = [0, 1.5, 0.07];
+        this._addDot(A, 0.15, this.mats.cyanCrisp);
+        this._lbl('焦點 A(0, 1.5)', [1.15, 1.55], '#7dd3fc');
+        this._addPolyline([[-4.5, -0.5, 0.03], [4.5, -0.5, 0.03]], 0.034, this.mats.cyanCrisp);
+        this._lbl('準線 L: y = −0.5', [-3.1, -0.92], '#7dd3fc');
+        const pPts = [];
+        for (let i = 0; i <= 44; i++) {
+          const x = lerp(-3.8, 3.8, i / 44);
+          pPts.push([x, (x * x) / 4 + 0.5, 0.05]);
+        }
+        this._addPolyline(pPts, 0.048, this.mats.heroGold);
+        const N = [P[0], -0.5, 0.05];
+        this._addSeg(A, P3, 0.022, this.mats.greenCrisp);
+        this._addSeg(N, P3, 0.022, this.mats.greenCrisp);
+        this._addRightAngle(N, [1, 0], [0, 1], 0.26, this.mats.greenCrisp);
+        this._addTick(A, P3, 1, this.mats.greenCrisp);
+        this._addTick(N, P3, 1, this.mats.greenCrisp);
+        this._lbl('PA = PN', [P[0] + 0.85, P[1] * 0.5 + 0.2], '#6ee7b7');
       }
+
+      // Draw glowing draggable moving point P on top of all 6 modes
+      this._addDot(P3, 0.15, this.mats.heroCore);
+      this._addStar(P3, 1.1);
+      this._handle('locP', P3, 30);
+      this._lbl(`P(${fmtSig(P[0])}, ${fmtSig(P[1])})`, [P[0] + 0.45, P[1] + 0.52, 0.12], '#ffe59e');
     } else if (st === 's6') {
       this._addAxes({ xMin: -5.5, xMax: 5.5, yMin: -4.5, yMax: 5.5 });
       const { r, c, pts, isTan } = solved;
@@ -772,22 +910,29 @@ export class InteractiveMathMap3D {
       }
       const cV = c * 0.65;
       this._addPolyline([[-4.5, -4.5 + cV, 0.05], [4.5, 4.5 + cV, 0.05]], 0.036, this.mats.cyanCrisp);
+      const lineGrip = [0, cV, 0.08];
+      this._addDot(lineGrip, 0.12, this.mats.cyanCrisp);
+      this._handle('cirLine', lineGrip, 30);
       pts.forEach(([px, py]) => {
         const vx = px * 0.65;
         const vy = py * 0.65;
         this._addDot([vx, vy, 0.08], 0.14, this.mats.heroCore);
         this._addStar([vx, vy, 0.12], 1.1);
-        if (isTan) this._addSeg([0, 0, 0.05], [vx, vy, 0.05], 0.024, this.mats.greenCrisp);
+        if (isTan) {
+          this._addSeg([0, 0, 0.05], [vx, vy, 0.05], 0.024, this.mats.greenCrisp);
+          this._addRightAngle([vx, vy, 0.06], [-vx, -vy], [1, 1], 0.28, this.mats.greenCrisp);
+        }
       });
       this._pin('s6_tan', 'true', [-r * 0.45, r * 0.45, 0.12]);
     } else {
-      // s7: Four Centres + Euler Line (heroGold Euler Line connecting O, G, H)
+      // s7: Four Centres Anatomy + Draggable A, B, C + Euler Line
       this._addAxes({ xMin: -5.0, xMax: 5.5, yMin: -4.2, yMax: 5.5 });
       const S = 0.54;
       const OX = -1.2;
       const OY = -1.2;
       const mp = (p) => [p[0] * S + OX, p[1] * S + OY, 0.04];
       const fc = solved.fc;
+      const focus = solved.centreFocus || 'all';
       const mA = mp(fc.A);
       const mB = mp(fc.B);
       const mC = mp(fc.C);
@@ -799,31 +944,96 @@ export class InteractiveMathMap3D {
       const triGeo = new THREE.BufferGeometry();
       triGeo.setAttribute('position', new THREE.Float32BufferAttribute([...mA, ...mB, ...mC], 3));
       this.dynGroup.add(new THREE.Mesh(triGeo, this.mats.triFillGold));
-      this._addSeg(mA, mB, 0.036, this.mats.goldCrisp);
-      this._addSeg(mB, mC, 0.036, this.mats.goldCrisp);
-      this._addSeg(mC, mA, 0.036, this.mats.goldCrisp);
+      this._addSeg(mA, mB, 0.034, this.mats.goldCrisp);
+      this._addSeg(mB, mC, 0.034, this.mats.goldCrisp);
+      this._addSeg(mC, mA, 0.034, this.mats.goldCrisp);
 
-      this._addCircle(mO[0], mO[1], fc.R * S, 0.020, this.mats.goldCrisp, 0.03);
-      this._addDot(mO, 0.13, this.mats.goldCrisp);
-      this._lbl('O 外心', [mO[0] + 0.55, mO[1] + 0.35], '#fbbf24');
+      // Draggable Vertex Handles A, B, C
+      [
+        ['triA', mA, 'A'],
+        ['triB', mB, 'B'],
+        ['triC', mC, 'C'],
+      ].forEach(([hid, pos, lbl]) => {
+        this._addDot([pos[0], pos[1], 0.08], 0.13, this.mats.whiteCrisp);
+        this._handle(hid, [pos[0], pos[1], 0.08], 28);
+        this._lbl(lbl, [pos[0] - 0.35, pos[1] - 0.35, 0.12], '#e2e8f0');
+      });
 
-      this._addCircle(mI[0], mI[1], fc.r * S, 0.020, this.mats.greenCrisp, 0.03);
-      this._addDot(mI, 0.12, this.mats.greenCrisp);
-      this._lbl('I 內心', [mI[0] - 0.45, mI[1] - 0.35], '#6ee7b7');
+      if (focus === 'all' || focus === 'O') {
+        if (focus === 'O') {
+          this._addSeg(mp(fc.midAB), mO, 0.018, this.mats.cyanCrisp);
+          this._addSeg(mp(fc.midBC), mO, 0.018, this.mats.cyanCrisp);
+          this._addSeg(mp(fc.midAC), mO, 0.018, this.mats.cyanCrisp);
+        }
+        this._addCircle(mO[0], mO[1], fc.R * S, 0.022, focus === 'O' ? this.mats.heroGold : this.mats.goldCrisp, 0.03);
+        this._addDot(mO, 0.14, focus === 'O' ? this.mats.heroGold : this.mats.goldCrisp);
+        this._lbl('O 外心', [mO[0] + 0.55, mO[1] + 0.35], '#fbbf24');
+      }
 
-      this._addDot(mG, 0.12, this.mats.cyanCrisp);
-      this._lbl('G 重心', [mG[0] + 0.45, mG[1] - 0.25], '#7dd3fc');
+      if (focus === 'all' || focus === 'I') {
+        if (focus === 'I') {
+          this._addSeg(mA, mI, 0.018, this.mats.greenCrisp);
+          this._addSeg(mB, mI, 0.018, this.mats.greenCrisp);
+          this._addSeg(mC, mI, 0.018, this.mats.greenCrisp);
+        }
+        this._addCircle(mI[0], mI[1], fc.r * S, 0.022, focus === 'I' ? this.mats.heroGreen : this.mats.greenCrisp, 0.03);
+        this._addDot(mI, 0.13, focus === 'I' ? this.mats.heroGreen : this.mats.greenCrisp);
+        this._lbl('I 內心', [mI[0] - 0.45, mI[1] - 0.35], '#6ee7b7');
+      }
 
-      this._addSeg(mC, mp(fc.footC), 0.016, this.mats.redCrisp);
-      this._addSeg(mA, mp(fc.footA), 0.016, this.mats.redCrisp);
-      this._addSeg(mC, mH, 0.016, this.mats.redCrisp);
-      this._addSeg(mA, mH, 0.016, this.mats.redCrisp);
-      this._addDot(mH, 0.13, this.mats.redCrisp);
-      this._lbl('H 垂心', [mH[0] - 0.55, mH[1] - 0.35], '#fda4af');
+      if (focus === 'all' || focus === 'G') {
+        if (focus === 'G') {
+          this._addSeg(mA, mp(fc.midBC), 0.020, this.mats.cyanCrisp);
+          this._addSeg(mB, mp(fc.midAC), 0.020, this.mats.cyanCrisp);
+          this._addSeg(mC, mp(fc.midAB), 0.020, this.mats.cyanCrisp);
+        }
+        this._addDot(mG, 0.13, focus === 'G' ? this.mats.heroCyan : this.mats.cyanCrisp);
+        this._lbl('G 重心', [mG[0] + 0.45, mG[1] - 0.25], '#7dd3fc');
+      }
 
-      this._addSeg(mH, mO, 0.034, this.mats.heroGold);
+      if (focus === 'all' || focus === 'H') {
+        this._addSeg(mC, mp(fc.footC), 0.016, this.mats.redCrisp);
+        this._addSeg(mA, mp(fc.footA), 0.016, this.mats.redCrisp);
+        this._addSeg(mC, mH, 0.016, this.mats.redCrisp);
+        this._addSeg(mA, mH, 0.016, this.mats.redCrisp);
+        if (focus === 'H') {
+          this._addSeg(mB, mp(fc.footB), 0.016, this.mats.redCrisp);
+          this._addSeg(mB, mH, 0.016, this.mats.redCrisp);
+        }
+        this._addDot(mH, 0.14, focus === 'H' ? this.mats.heroRose : this.mats.redCrisp);
+        this._lbl('H 垂心', [mH[0] - 0.55, mH[1] - 0.35], '#fda4af');
+      }
+
+      if (focus === 'all') {
+        this._addSeg(mH, mO, 0.034, this.mats.heroGold);
+      }
       this._pin('s7_obtuse', 'trap', mH);
     }
+  }
+
+  getDragHandles() {
+    this.camera.updateMatrixWorld();
+    return this.dragHandles.map((h) => {
+      const v = new THREE.Vector3(h.pos[0], h.pos[1], h.pos[2] ?? 0.08);
+      v.project(this.camera);
+      return {
+        id: h.id,
+        radiusPx: h.radiusPx,
+        x: (v.x * 0.5 + 0.5) * this.width,
+        y: (-v.y * 0.5 + 0.5) * this.height,
+        visible: v.z >= -1 && v.z <= 1,
+      };
+    });
+  }
+
+  screenToWorldPlane(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return null;
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
+    this._raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const out = new THREE.Vector3();
+    return this._raycaster.ray.intersectPlane(this._planeZ0, out) ? [out.x, out.y] : null;
   }
 
   getProjectedOverlay() {
